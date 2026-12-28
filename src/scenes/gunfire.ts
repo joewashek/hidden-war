@@ -9,6 +9,7 @@ import { WalkMode } from '@playground/WalkMode';
 import { Arms } from '../game/arms/Arms';
 import { loadWeaponSounds } from '../game/arms/loadWeaponSounds';
 import { Gunfire } from '../game/gunfire/Gunfire';
+import { HitSounds } from '../game/gunfire/HitSounds';
 import type { Surface } from '../game/gunfire/surfaces';
 import { PlayerSteps } from '../game/player/steps';
 import { concrete, snow, steelDoor } from './vemork-style/textures';
@@ -40,7 +41,7 @@ export default defineScene({
     arms.wear('gloves', 'gloves-wool');
     arms.hold('rifle');
     const sounds = new SoundPlayer(camera);
-    const [playSound, steps] = await Promise.all([loadWeaponSounds(sounds, GUNS), PlayerSteps.load(sounds)]);
+    const [playSound, hits, steps] = await Promise.all([loadWeaponSounds(sounds, GUNS), HitSounds.load(sounds), PlayerSteps.load(sounds)]);
     arms.onSound = (cue) => playSound(cue, settings.speed);
     const stage = new Stage(8);
     stage.grid.visible = false;
@@ -72,6 +73,10 @@ export default defineScene({
     const ray = new Raycaster();
     const normal = new Vector3();
     arms.onCase = (thrown) => gunfire.eject(thrown);
+    const strike = (what: Surface, from: Vector3, end: Vector3, direction: Vector3) => {
+      gunfire.hit(what, end, normal, direction);
+      hits.play(what, end, end.distanceTo(from), settings.speed);
+    };
     arms.onShot = ({ from, direction, muzzle, weapon }) => {
       gunfire.shoot(muzzle, direction, weapon.look);
       ray.set(from, direction);
@@ -79,10 +84,12 @@ export default defineScene({
       const end = from.clone().addScaledVector(direction, 60);
       if (hit) {
         end.copy(hit.point);
-        gunfire.hit(kinds.get(hit.object as Mesh)!, end, normal.copy(hit.face!.normal), direction);
+        normal.copy(hit.face!.normal);
+        strike(kinds.get(hit.object as Mesh)!, from, end, direction);
       } else if (direction.y < -0.02) { // the snow on the ground
         end.copy(from).addScaledVector(direction, -from.y / direction.y);
-        gunfire.hit('snow', end, normal.set(0, 1, 0), direction);
+        normal.set(0, 1, 0);
+        strike('snow', from, end, direction);
       }
       if (settings.tracers) gunfire.trace(muzzle, end);
     };

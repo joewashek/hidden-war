@@ -7,6 +7,7 @@ import { WalkMode } from '@playground/WalkMode';
 import { Arms, type Slot } from '../game/arms/Arms';
 import { loadWeaponSounds } from '../game/arms/loadWeaponSounds';
 import { Gunfire } from '../game/gunfire/Gunfire';
+import { HitSounds } from '../game/gunfire/HitSounds';
 import { LIGHT_NAMES, Stage, type LightName } from './viewer/Stage';
 import { WEAPON_HELP, weaponControls } from './viewer/weaponControls';
 
@@ -29,7 +30,7 @@ export default defineScene({
     const arms = await Arms.load({ sleeves: SLEEVES, gloves: GLOVES, held: GUNS });
     arms.hold(GUNS[0]);
     const sounds = new SoundPlayer(camera);
-    const playSound = await loadWeaponSounds(sounds, GUNS);
+    const [playSound, hitSounds] = await Promise.all([loadWeaponSounds(sounds, GUNS), HitSounds.load(sounds)]);
     arms.onSound = (cue) => playSound(cue, settings.speed);
     const stage = new Stage(6);
     stage.grid.visible = false;
@@ -68,7 +69,11 @@ export default defineScene({
       ray.set(from, direction);
       const hit = ray.intersectObjects([...solid, ...men], false)[0];
       const man = men.some((part) => part === hit?.object);
-      if (hit) gunfire.hit(man ? 'wood' : 'concrete', hit.point, hit.face!.normal, direction);
+      if (hit) {
+        const what = man ? 'wood' : 'concrete';
+        gunfire.hit(what, hit.point, hit.face!.normal, direction);
+        hitSounds.play(what, hit.point, hit.distance, settings.speed);
+      }
       if (man) hits++;
       shots++;
     };

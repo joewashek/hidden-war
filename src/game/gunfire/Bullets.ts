@@ -4,6 +4,7 @@ import type { RoundObstacle } from '@lib/player/roundObstacles';
 import type { Shot } from '../arms/Arms';
 import type { Guard } from '../Guard';
 import type { Gunfire } from './Gunfire';
+import type { HitSounds } from './HitSounds';
 import type { Surface } from './surfaces';
 
 const REACH = 200; // metres
@@ -20,6 +21,8 @@ export interface BulletsOptions {
   ground?: Ground;
   /** What the ground is made of at a place. Snow if left out. */
   groundIs?: (x: number, z: number) => Surface;
+  /** Without these, hits are silent. */
+  sounds?: HitSounds;
 }
 
 export interface BulletHit {
@@ -42,7 +45,7 @@ export class Bullets {
 
   /** Returns what it hit, if anything. */
   fire({ from, direction, muzzle, weapon }: Shot): BulletHit | undefined {
-    const { gunfire, solid, men = [], groundIs = () => 'snow' } = this.options;
+    const { gunfire, sounds, solid, men = [], groundIs = () => 'snow' } = this.options;
     gunfire.shoot(muzzle, direction, weapon.look);
     this.ray.set(from, direction);
     this.ray.far = REACH;
@@ -81,9 +84,11 @@ export class Bullets {
     const point = from.clone().addScaledVector(direction, distance);
     if (struck) {
       struck.shot(direction);
+      sounds?.play('man', point, distance);
       return { what: 'man', man: struck, point, distance };
     }
     gunfire.hit(what, point, normal, direction);
+    sounds?.play(what, point, distance);
     return { what, point, distance };
   }
 

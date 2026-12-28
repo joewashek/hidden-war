@@ -3,9 +3,11 @@ import {
   TorusGeometry, TubeGeometry, Vector3, type Material,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SoundPlayer } from '@lib/audio/SoundPlayer';
 import { Flame } from '@lib/effects/Flame';
 import { defineScene } from '@playground/defineScene';
 import { Arms, type Slot } from '../game/arms/Arms';
+import { loadWeaponSounds } from '../game/arms/loadWeaponSounds';
 import { TASKS, type Task, type TaskName } from '../game/arms/tasks';
 import { LIGHT_NAMES, Stage, type LightName } from './viewer/Stage';
 
@@ -31,6 +33,9 @@ export default defineScene({
       new GLTFLoader().loadAsync('assets/models/charge.glb'),
     ]);
     arms.hold('colt');
+    const sounds = new SoundPlayer(camera);
+    const playSound = await loadWeaponSounds(sounds, ['colt'], ['cut', 'shove', 'placeCharge', 'lightFuse']);
+    arms.onSound = (cue) => playSound(cue, settings.speed);
     const stage = new Stage(4);
     stage.grid.visible = false;
     scene.add(stage, arms);
@@ -207,6 +212,7 @@ export default defineScene({
       },
       dispose() {
         spark.dispose();
+        sounds.dispose();
         arms.dispose();
       },
     };

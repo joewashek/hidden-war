@@ -35,8 +35,9 @@ import { FuseSound } from '../game/blasts/FuseSound';
 import { Guard } from '../game/Guard';
 import { Bullets } from '../game/gunfire/Bullets';
 import { Gunfire } from '../game/gunfire/Gunfire';
+import { HitSounds } from '../game/gunfire/HitSounds';
 import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
-import { PlayerSteps, type StepSurface } from '../game/player/steps';
+import { PlayerSteps } from '../game/player/steps';
 import { Raid, type RaidTask } from '../game/Raid';
 import { SoldierModel } from '../game/soldier/Soldier';
 import { NATURE_FILES } from './nature';
@@ -123,7 +124,7 @@ export default defineScene({
     const underRoof = (x: number, z: number) => x > roof.min.x && x < roof.max.x && z > roof.min.z && z < roof.max.z;
     const onFloor = (x: number, z: number) => z < 0.1 && underRoof(x, z);
     const solidGround = { heightAt: (x: number, z: number) => (onFloor(x, z) ? 0.015 : field.heightAt(x, z)) };
-    const surfaceAt = (x: number, z: number): StepSurface => (onFloor(x, z) ? 'concrete' : 'snow');
+    const surfaceAt = (x: number, z: number) => (onFloor(x, z) ? 'concrete' : 'snow');
     const walls = boxObstacles([...yard.obstacles, ...guards.map(({ space }) => space)]);
     const player = new FirstPersonController(camera, renderer.domElement, solidGround, {
       limit: 66, slowdown: plants.slowdown,
@@ -147,8 +148,8 @@ export default defineScene({
 
     // Sounds
     const sounds = new SoundPlayer(camera);
-    const [playGun, steps, feel, hiss, hum, howl] = await Promise.all([
-      loadWeaponSounds(sounds, GUNS), PlayerSteps.load(sounds), BlastFeel.load(camera, sounds, ['charge']), FuseSound.load(sounds),
+    const [playGun, hits, steps, feel, hiss, hum, howl] = await Promise.all([
+      loadWeaponSounds(sounds, GUNS, ['shove', 'placeCharge', 'lightFuse']), HitSounds.load(sounds), PlayerSteps.load(sounds), BlastFeel.load(camera, sounds, ['charge']), FuseSound.load(sounds),
       sounds.load('assets/sounds/sfx/sfx100v2_loop_machine_01.ogg').then((recording) => new LineSound(sounds, recording, {
         points: [{ x: 2.6, y: 0.5, z: -5.4, share: 1 }], spacing: 100, blend: 0.1, fullVolumeWithin: 1.5, silentBeyond: 22,
       })),
@@ -167,7 +168,7 @@ export default defineScene({
     arms.onSound = (cue) => playGun(cue, 1);
     arms.onKick = (up, left) => { if (walk.active) player.turn(up, left); };
     arms.onCase = (thrown) => gunfire.eject(thrown);
-    const bullets = new Bullets({ gunfire, solid: yard.solid, men: guards, trunks: plants.all, ground: field });
+    const bullets = new Bullets({ gunfire, solid: yard.solid, men: guards, trunks: plants.all, ground: solidGround, groundIs: surfaceAt, sounds: hits });
     let shotHeard = false;
     arms.onShot = (shot) => {
       shotHeard = true;

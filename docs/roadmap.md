@@ -243,7 +243,9 @@ clear, and watch it go. Plus a separate firing range for the weapons.
 **Status:** passed, 27 December 2026. Vemork can start. See "Proof scene" ("PLAY: the whole raid") and "Firing range".
 The proof scene runs at 60 per second at 1080p on the development PC, at 75-80% sharpness.
 Steps on concrete, metal and wood are in `src/game/player/steps.ts`; only concrete is used so far.
-Still missing: sounds of bullets hitting and of the sabotage work, and guards who shoot back.
+Bullets are heard where they hit (`src/game/gunfire/HitSounds.ts`), and so is the sabotage work (`tasks.ts`).
+Now and then one whines away from metal or concrete.
+Still missing: guards who shoot back.
 
 ---
 

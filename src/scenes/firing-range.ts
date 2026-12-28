@@ -22,6 +22,7 @@ import { loadWeaponSounds } from '../game/arms/loadWeaponSounds';
 import { Guard, type GuardOptions } from '../game/Guard';
 import { Bullets, type BulletHit } from '../game/gunfire/Bullets';
 import { Gunfire } from '../game/gunfire/Gunfire';
+import { HitSounds } from '../game/gunfire/HitSounds';
 import type { Surface } from '../game/gunfire/surfaces';
 import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
 import { Finishes } from '../game/places/textures';
@@ -63,9 +64,9 @@ export default defineScene({
     scene.fog = new Fog(SKY, 60, 420);
     const snow = { value: 0.85 };
     const sounds = new SoundPlayer(camera);
-    const [finishes, models, soldiers, arms, playGun, steps, howl] = await Promise.all([
+    const [finishes, models, soldiers, arms, playGun, hits, steps, howl] = await Promise.all([
       Finishes.load(snow), loadPlants(NATURE_FILES), SoldierModel.load(), Arms.load({ sleeves: ['sleeves-snowsuit'], gloves: ['gloves-wool'], held: GUNS }),
-      loadWeaponSounds(sounds, GUNS), PlayerSteps.load(sounds),
+      loadWeaponSounds(sounds, GUNS), HitSounds.load(sounds), PlayerSteps.load(sounds),
       sounds.load('assets/sounds/sfx/wind.ogg').then((recording) => new AmbientLoop(sounds, recording, { trimStart: 2, trimEnd: 2.5, blend: 4 })),
     ]);
     const props = await Props.load(['crate', 'drum'].map((name) => `assets/models/${name}.glb`), { detail: finishes.pictures.detail, snow });
@@ -122,7 +123,7 @@ export default defineScene({
     const gunfire = new Gunfire({ ground: field, isSoft: () => true });
     scene.add(gunfire);
     const trunks = new RoundObstacles(plantObstacles(spots, models, field, plantRule, BUSH_SPEED));
-    const bullets = new Bullets({ gunfire, solid, men, trunks: trunks.all, ground: field });
+    const bullets = new Bullets({ gunfire, solid, men, trunks: trunks.all, ground: field, sounds: hits });
     const count = { shots: 0, men: 0 };
     let last: BulletHit | undefined;
     arms.onShot = (shot) => {

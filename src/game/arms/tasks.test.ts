@@ -1,5 +1,7 @@
-import { PerspectiveCamera, Vector3, type Object3D } from 'three';
+import { existsSync } from 'node:fs';
+import { Group, PerspectiveCamera, Scene, Vector3, type Object3D } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { disposeObject } from '@lib/disposeObject';
 import { loadTestGltf } from '../loadTestGltf';
 import { Arms } from './Arms';
 import { lungeAt, TASKS, TOOLS, type Task, type TaskName } from './tasks';
@@ -52,6 +54,16 @@ describe('tasks', () => {
     expect([arms.handling!.raised, pieces.get('colt')!.visible, arms.handling!.rounds]).toEqual([1, true, 7]);
   });
 
+  it.each(names)('%s is heard, at the moments its hands do something', (name) => {
+    const sounds = (TASKS[name] as Task).sounds!;
+    const heard: string[] = [];
+    arms.onSound = ({ file }) => heard.push(file);
+    perform(name);
+    arms.onSound = undefined;
+    expect(heard).toEqual(sounds.map(({ file }) => file));
+    for (const file of heard) expect(existsSync(`public/assets/sounds/sfx/${file}`), file).toBe(true);
+  });
+
   // Which point of which part does the work, and when
   it.each([
     ['cut', 'cut', 'cutters', [0, 0, 0.475]],
@@ -78,6 +90,14 @@ describe('tasks', () => {
     expect(arms.task).toBe('shove');
     for (let i = 0; i < 300 && arms.task; i++) arms.update(0.02, camera);
     expect(arms.task).toBeUndefined();
+  });
+
+  it('can be cleaned up with the scene they are in', () => {
+    const scene = new Scene();
+    const pair = new Arms(new Group(), [], new Map());
+    scene.add(pair);
+    expect(() => disposeObject(scene)).not.toThrow();
+    expect(pair.parent).toBeNull();
   });
 
   it('throws the player at the door and back', () => {

@@ -46,6 +46,19 @@
 - `public/assets/sounds/sfx/sfx100v2_footstep_wood_*.ogg` (01 to 04)
   From "100 CC0 SFX #2", https://opengameart.org/content/100-cc0-sfx-2
   Licence: CC0.
+- `public/assets/sounds/sfx/hit-*.ogg`, `cut-*.ogg`, `door-*.ogg`, `charge-*.ogg`, `match.ogg` and `ricochet-*.ogg`
+  Laid together from `art/sounds/layers/` by `tools/build-layered-sounds.py`. All its sources are CC0:
+  - `bfh1_*`: "75 CC0 breaking / falling / hit sfx" by rubberduck, https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+  - `mw_*`: "100 CC0 metal and wood SFX" by rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+  - `rpg80_*`: "80 CC0 RPG SFX" by rubberduck, https://opengameart.org/content/80-cc0-rpg-sfx
+  - `sfx100_*`: "100 CC0 SFX" by rubberduck, https://opengameart.org/content/100-cc0-sfx
+  - `qubodupImpact*`: "Impact" by qubodup, https://opengameart.org/content/impact
+  - `kenney_*`: "50 RPG sound effects" by Kenney (www.kenney.nl), https://opengameart.org/content/50-rpg-sound-effects
+  - The snow hits also use our steps in snow (above). The match and the ricochets are made by code, without a recording.
+- `public/assets/sounds/sfx/bullet-past.ogg` (not used yet, for guards who shoot back)
+  `whizz.ogg` from "Red Eclipse sounds", https://opengameart.org/content/red-eclipse-sounds
+  Licence: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/ **This one must be credited where players can
+  see it**, and a changed copy must keep this licence. Only renamed.
 - `public/assets/sounds/sfx/river-rapids.ogg`, from `art/sounds/437058__samuelgremaud__river-2.wav`
   "RIVER - 2" by SamuelGremaud, https://freesound.org/s/437058/
   Licence: CC0. Trimmed and converted by `tools/build-sounds.py`.

@@ -4,6 +4,7 @@ import type { Guard } from '../Guard';
 import { WEAPONS } from '../arms/weapons';
 import { Bullets, type BulletsOptions } from './Bullets';
 import { Gunfire } from './Gunfire';
+import type { HitSounds } from './HitSounds';
 import type { Surface } from './surfaces';
 
 const AHEAD = new Vector3(0, 0, -1);
@@ -40,6 +41,18 @@ describe('Bullets', () => {
 
     const hidden = setUp({ men: [man(-8)], solid: new Map<Object3D, Surface>([[wall(-5), 'concrete']]) });
     expect(hidden.fire()).toMatchObject({ what: 'concrete' });
+  });
+
+  it('are heard where they strike, whatever that is', () => {
+    const play = vi.fn();
+    const sounds = { play } as unknown as HitSounds;
+    const [guard, door] = [man(-8), new Map<Object3D, Surface>([[wall(-20), 'metal']])];
+    const { fire } = setUp({ men: [guard], solid: door, sounds });
+    fire();
+    fire();
+    fire(new Vector3(0, 1, 0)); // into the sky
+    expect(play.mock.calls.map(([what]) => what)).toEqual(['man', 'metal']);
+    expect(play.mock.calls[0]![2]).toBeCloseTo(7.77, 2);
   });
 
   it('mark copies that are drawn together, facing out of them', () => {

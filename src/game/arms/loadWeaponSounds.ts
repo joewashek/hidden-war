@@ -1,16 +1,18 @@
 import type { SoundPlayer } from '@lib/audio/SoundPlayer';
+import { TASKS, type Task, type TaskName } from './tasks';
 import { WEAPONS, type Sound } from './weapons';
 
 const VOLUME = 0.6;
 
-/** Loads what these weapons need, and returns what plays one sound. `rate` slows it down with the picture. */
+/** Loads what these weapons and tasks need, and returns what plays one sound. `rate` slows it down with the picture. */
 export async function loadWeaponSounds(
-  player: SoundPlayer, weapons: readonly string[], folder = 'assets/sounds/sfx',
+  player: SoundPlayer, weapons: readonly string[], tasks: readonly TaskName[] = [], folder = 'assets/sounds/sfx',
 ): Promise<(sound: Sound, rate?: number) => void> {
   const used = weapons.flatMap((name): readonly Sound[] => {
     const { shotSound, emptySound, reloadSounds, cycleSounds = [] } = WEAPONS[name]!;
     return [...(shotSound ? [shotSound] : []), emptySound, ...reloadSounds, ...cycleSounds];
   });
+  used.push(...tasks.flatMap((name) => (TASKS[name] as Task).sounds ?? []));
   const files = [...new Set(used.map((sound) => sound.file))];
   const recordings = new Map(await Promise.all(files.map(async (file) => [file, await player.load(`${folder}/${file}`)] as const)));
   return ({ file, from, to, volume = VOLUME, fade, pitch = 1, vary = 0 }, rate = 1) => player.play(recordings.get(file)!, {
