@@ -261,7 +261,9 @@ export class Arms extends Group {
   dispose(): void {
     this.mixer.stopAllAction();
     this.flame.dispose();
-    disposeObject(this);
+    // Not `this`: disposeObject would call this method again, without end
+    for (const part of [...this.children]) disposeObject(part);
+    this.removeFromParent();
   }
 
   /** Moves the hands and the parts of the weapon to where they should be now. */
