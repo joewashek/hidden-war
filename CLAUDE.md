@@ -106,3 +106,6 @@ References: *Medal of Honor: Allied Assault*, *Hidden & Dangerous 2*.
 
 ## Checking work
 - Run `npm run typecheck` and `npm test`, and look at visual changes in the browser.
+
+## Git
+- "Commit and push" means straight to `master`. Don't make a branch unless the user asks for one.
