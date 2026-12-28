@@ -78,7 +78,7 @@ cheekbones, jaw, nose, brow, three heights and three builds (`src/game/soldier/`
 Still to do: a simpler version for far away. His skin and cloth are
 painted in code, not from photos. The unit at Vemork is still unknown, so he is a standard
 army sentry.
-Second pass, 28 December 2026, waiting for your verdict: a helmet with the German outline
+Second pass, passed by the user, 28 December 2026: a helmet with the German outline
 (peak, step down in front of the ears, flared skirt, dark inside) in place of the round pot;
 shading painted into the face; folds, grain and wear on the coat; black boots; a bayonet on
 his belt (our guess); the rifle lies on his back instead of floating behind it. About 2,680
@@ -101,7 +101,7 @@ built. See "Soldier line-up" and "Night stealth test". The rifle moves are
 approved: off his back, ready, running with it, aiming, firing and working the bolt.
 So are the falls. Everything on the list is built; fitting him to slopes, reloading and
 flinching wait for your verdict.
-Second pass, 28 December 2026, waiting for your verdict: standing, he shifts his weight
+Second pass, passed by the user, 28 December 2026: standing, he shifts his weight
 from leg to leg, looks about and hunches against the cold; walking, his hips sway, his feet
 land nearer the middle and his arms hang looser; his shoulders slope; when suspicious or
 searching a hand goes to the sling of his rifle; he sets his feet apart to aim.
