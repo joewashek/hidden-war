@@ -1,7 +1,10 @@
 import { Vector3 } from 'three';
 import { beforeAll, expect, test } from 'vitest';
+import type { PlayOptions, SoundPlayer } from '@lib/audio/SoundPlayer';
+import { distanceGain } from '@lib/audio/distanceGain';
 import type { SentryTarget } from '@lib/stealth/Sentry';
 import { Guard } from './Guard';
+import { stepStyle } from './player/steps';
 import { loadTestModel } from './soldier/loadTestModel';
 import type { SoldierModel } from './soldier/Soldier';
 
@@ -57,4 +60,21 @@ test('a frozen guard stands still and notices nothing', () => {
   for (let t = 0; t < 3; t += 1 / 30) guard.update(1 / 30, someone(0, 5), true);
   expect(guard.sentry.state).toBe('calm');
   expect(guard.soldier.position.z).toBe(0);
+});
+
+test('his steps are quieter than the player\'s own from a few metres away', () => {
+  const guard = make(0, 0, [{ x: 0, z: 0 }, { x: 0, z: 9 }]);
+  const played: PlayOptions[] = [];
+  const sounds = { play: (_: AudioBuffer, options: PlayOptions) => played.push(options) } as unknown as SoundPlayer;
+  guard.hear({ sounds, recordings: [{} as AudioBuffer], listener: new Vector3(5, 3, 0), silentBeyond: 25 });
+  run(guard, 6);
+  expect(played.length).toBeGreaterThan(3);
+  const own = stepStyle('step', 'standing', 3).volume;
+  for (const { volume, fullVolumeWithin, silentBeyond } of played) {
+    const at = (metres: number) => volume! * distanceGain(metres, fullVolumeWithin!, silentBeyond!);
+    expect(at(1)).toBeGreaterThan(own); // right beside him he is plain to hear
+    expect(at(5)).toBeLessThan(own);
+    expect(at(10)).toBeLessThan(own / 3);
+    expect(at(10)).toBeGreaterThan(0);
+  }
 });

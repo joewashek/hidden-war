@@ -152,7 +152,9 @@ export default defineScene({
       })),
       sounds.load('assets/sounds/sfx/wind.ogg').then((recording) => new AmbientLoop(sounds, recording, { trimStart: 2, trimEnd: 2.5, blend: 4 })),
     ]);
-    for (const guard of guards) guard.hear({ sounds, recordings: steps.recordings.snow, listener: camera.position, silentBeyond: 25 });
+    const guardSteps = { sounds, recordings: steps.recordings.snow, listener: camera.position, silentBeyond: 25, volume: 1 };
+    const heard = guards.map(() => ({ ...guardSteps }));
+    guards.forEach((guard, i) => guard.hear(heard[i]!));
     const siren = new Siren(sounds);
     let sirenOn = false;
 
@@ -328,6 +330,7 @@ export default defineScene({
     tune.add(settings, 'wind', 0, 10, 0.5);
     tune.add(night, 'intensity', 0, 1.5).name('night light');
     tune.add(moon, 'intensity', 0, 2).name('moonlight');
+    tune.add(guardSteps, 'volume', 0, 3, 0.05).name("guards' steps").onChange((volume: number) => heard.forEach((one) => (one.volume = volume)));
     tune.add(sounds, 'volume', 0, 2);
     camera.far = 400;
     controls.maxPolarAngle = Math.PI * 0.6;

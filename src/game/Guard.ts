@@ -31,8 +31,12 @@ export interface GuardFootsteps {
   listener: Vector3;
   /** Metres beyond which his steps can't be heard. */
   silentBeyond: number;
+  /** 1 if left out. Multiplies how loud his steps are. */
+  volume?: number;
 }
 
+/** How loud his steps are within 2 m. On the same scale as the player's own (`stepStyle`), and only a little louder. */
+const STEPS = { walking: 0.15, running: 0.3, runsFrom: 2.5 };
 const EYES = 1.65; // metres up, on a man of normal height
 const HALF_WIDTH = 0.18;
 const TALL = 1.75;
@@ -145,11 +149,12 @@ export class Guard extends Group {
 
   private playStep(): void {
     if (!this.steps) return;
-    const { sounds, recordings, listener, silentBeyond, sound } = this.steps;
+    const { sounds, recordings, listener, silentBeyond, sound, volume = 1 } = this.steps;
+    const loud = volume * (this.sentry.speed > STEPS.runsFrom ? STEPS.running : STEPS.walking);
     // Duller and quieter with a wall in between.
     const hidden = this.options.blocksSight(listener, this.sentry.eye);
     const { recording, ...options } = sound.next({
-      volume: hidden ? 0.5 : 1, rate: 0.93, lowpass: hidden ? 1200 : 9000,
+      volume: hidden ? loud * 0.5 : loud, rate: 0.93, lowpass: hidden ? 1200 : 9000,
     });
     sounds.play(recordings[recording]!, { ...options, position: this.soldier.position, fullVolumeWithin: 2, silentBeyond });
   }
