@@ -5,8 +5,9 @@ export interface Mechanism {
   /** Rounds per minute, or the most it can manage if each shot needs a pull of the trigger. */
   rate: number;
   /** Goes on firing while the trigger is held, fires once for each pull, or needs its bolt worked after
-   * each shot, for which it has a "cycle" move. */
-  fire: 'auto' | 'single' | 'bolt';
+   * each shot, for which it has a "cycle" move. "none" is no gun at all: it is only raised and lowered, and
+   * used through tasks. */
+  fire: 'auto' | 'single' | 'bolt' | 'none';
 }
 
 /** A part that slides along the weapon with each shot, such as a bolt or its knob. */
@@ -145,6 +146,15 @@ const GUNSHOT = '876004__signaturesoundsorg__gun_shot_85.wav';
 /** Only the catch of the magazine, speeded up to sound smaller. */
 const CLICK: Sound = { file: MAGAZINE_CHANGE, from: 0.07, to: 0.2, volume: 1.2, fade: 0.05, pitch: 1.6, vary: 0.05 };
 
+/** For what doesn't shoot: nothing here is ever used. */
+const NO_GUN: Weapon = {
+  rounds: 0, rate: 60, fire: 'none', parts: {},
+  recoil: { back: 0, up: 0, stiffness: 1, damping: 1, climb: 0, drift: 0, wander: 0, fromHip: 1, tiring: 0, hotter: 1, pause: 0, calms: 1, settles: 0 },
+  spread: { aimed: 0, hip: 0, hot: 0, moving: 0 },
+  muzzle: [0, 0, 0], look: { flash: 0, light: 0, smoke: 0 }, ejects: { from: [0, 0, 0], velocity: [0, 0, 0], length: 0, radius: 0 },
+  emptySound: CLICK, reloadSounds: [], aimedSway: 1,
+};
+
 export const WEAPONS: Readonly<Record<string, Weapon>> = {
   // It fires as the bolt runs forward, so the bolt waits at the back. The rate and the bolt staying
   // back when empty are from magazine articles; see docs/missions/vemork.md.
@@ -218,6 +228,8 @@ export const WEAPONS: Readonly<Record<string, Weapon>> = {
     ],
     aimedSway: 0.3,
   },
+  // Used through the task "silence"; see Takedown.ts.
+  knife: NO_GUN,
 };
 
 /** Where the slide is, this many seconds after a shot, and into reloading. */

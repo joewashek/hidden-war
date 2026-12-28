@@ -71,12 +71,14 @@ export class Guard extends Group {
   private steps?: GuardFootsteps & { variety: Record<StepSurface, FootstepSound> };
   private readonly mouth = new Group();
   private readonly breath?: Breath;
-  /** He has been shot. He lies there and senses nothing until `reset`. */
+  /** He has been shot or is being killed. He senses nothing and is no danger until `reset`. */
   down = false;
   /** Seconds since he raised the alarm, while it still worries him. */
   private alarmed = 0;
   /** Seconds he still keeps his rifle in his hands. 0 is on his back. */
   private armed = 0;
+  /** What he was doing last. */
+  private action: Partial<SoldierAction> = {};
 
   constructor(model: SoldierModel, private readonly options: GuardOptions) {
     super();
@@ -99,7 +101,7 @@ export class Guard extends Group {
   update(delta: number, target?: SentryTarget, frozen = false): void {
     const { sentry, soldier } = this;
     if (this.down) {
-      soldier.update(delta);
+      soldier.update(delta, { ...this.action, speed: 0 });
       return;
     }
     const distance = target ? Math.hypot(target.position.x - sentry.eye.x, target.position.z - sentry.eye.z) : Infinity;
@@ -112,7 +114,8 @@ export class Guard extends Group {
     const danger = !frozen && sentry.hears && target?.danger === true;
     if (danger || this.alarmed >= POINTING || (this.armed > 0 && sentry.state !== 'calm')) this.takeUpArms();
     else if (!frozen) this.armed = Math.max(this.armed - delta, 0);
-    soldier.update(delta, { speed, mood: sentry.state, headYaw: sentry.headYaw, rifle: this.rifle(frozen) });
+    this.action = { speed, mood: sentry.state, headYaw: sentry.headYaw, rifle: this.rifle(frozen) };
+    soldier.update(delta, this.action);
     if (target && !frozen) this.shootAt(delta, target);
     this.breathe(delta, speed);
   }
@@ -130,9 +133,15 @@ export class Guard extends Group {
   /** A bullet hits him. `push` is the way it flies. */
   shot(push: Vector3): void {
     if (this.down) return;
+    this.giveUp();
+    this.soldier.fall(push);
+  }
+
+  /** From now on he no longer counts, though he is still on his feet: someone has him from behind. What happens to
+   * his body is then up to them. */
+  giveUp(): void {
     this.down = true;
     this.sentry.reset();
-    this.soldier.fall(push);
     Object.assign(this.space, { minX: Infinity, maxX: Infinity, minZ: Infinity, maxZ: Infinity });
     if (this.breath) this.breath.visible = false;
   }

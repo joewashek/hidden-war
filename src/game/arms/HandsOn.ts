@@ -3,7 +3,7 @@ import type { FirstPersonController } from '@lib/player/FirstPersonController';
 import type { Arms } from './Arms';
 import { TASKS, type Task, type TaskName } from './tasks';
 
-const GLIDE = 0.55; // seconds to step up to the work, and to stand up again
+const GLIDE = 0.55; // seconds to step up to the work unless the task says otherwise, and to stand up again
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 /**
@@ -28,10 +28,11 @@ export class HandsOn {
   start(name: TaskName, target: Vector3, yaw = 0): void {
     if (this.busy || this.arms.task) return;
     const task: Task = TASKS[name];
+    const { ahead, below, left = 0 } = task.target;
     this.name = name;
     this.yaw = yaw;
     this.remember();
-    this.to.position.set(Math.sin(yaw) * task.target.ahead, task.target.below, Math.cos(yaw) * task.target.ahead).add(target);
+    this.to.position.set(Math.sin(yaw) * ahead + Math.cos(yaw) * left, below, Math.cos(yaw) * ahead - Math.sin(yaw) * left).add(target);
     this.to.quaternion.setFromEuler(new Euler(-task.lookDown, yaw, 0, 'YXZ'));
     this.stage = 'going';
   }
@@ -59,7 +60,8 @@ export class HandsOn {
       to.quaternion.copy(camera.quaternion);
       this.stage = 'returning';
     }
-    this.along = Math.min(this.along + delta / GLIDE, 1);
+    const { stepUp = GLIDE }: Task = TASKS[this.name];
+    this.along = Math.min(this.along + delta / (this.stage === 'going' ? stepUp : GLIDE), 1);
     camera.position.lerpVectors(from.position, to.position, ease(this.along));
     camera.quaternion.slerpQuaternions(from.quaternion, to.quaternion, ease(this.along));
     if (this.along < 1) return;

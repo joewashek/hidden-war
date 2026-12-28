@@ -67,6 +67,16 @@ def match():
     return x * 0.2 / loudness(x).max()
 
 
+def slit():
+    """No recording was found: a short wet hiss as the blade is drawn, and air and blood after it."""
+    t = np.arange(int(0.5 * RATE)) / RATE
+    swish = noise(0.5, 1800, 6500) * np.clip(t / 0.03, 0, 1) * np.exp(-np.maximum(t - 0.07, 0) / 0.035)
+    bubbles = np.repeat(rng.random(200), BLOCK * 2)[:len(t)]
+    wet = noise(0.5, 250, 1500) * np.clip((t - 0.08) / 0.05, 0, 1) * np.exp(-np.maximum(t - 0.13, 0) / 0.12) * (0.25 + bubbles)
+    x = swish + wet * 1.1
+    return x * 0.2 / loudness(x).max()
+
+
 def zing(high, low, fall, tumble, seconds, dying):
     """A bullet flying off a hard surface. Its pitch rises a little and then falls from `high` to `low` hertz, and
     flutters as it tumbles, `tumble` times a second."""
@@ -136,6 +146,10 @@ WORK = {
         (2.75, 'charge-down', layer('kenney_bookPlace2.ogg')),
     ],
     'lightFuse': [(1.0, 'match', match())],
+    'silence': [
+        (0.25, 'knife-seize', together(layer('kenney_cloth1.ogg', gain=0.7), (0.05, layer('qubodupImpactMeat01.flac', pitch=0.8, seconds=0.2, gain=0.35)))),
+        (0.74, 'knife-slit', together(slit(), layer('qubodupImpactMeat02.flac', pitch=1.3, seconds=0.15, gain=0.25))),
+    ],
 }
 for task, sounds in WORK.items():
     whole = level_gain(together(*[(at, x) for at, _, x in sounds]))

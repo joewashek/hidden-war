@@ -86,6 +86,20 @@ export const markSheet = () => sheet(256, 2, (x, y, picture) => {
   return [tone * 0.95, tone * 0.97, tone, Math.max(ramp(0.56, 0.46, plain + rough * 0.2), scratch * 0.7) * border];
 });
 
+/** 2 x 2 different splashes of blood, seen from above. */
+export const bloodSheet = () => sheet(256, 2, (x, y, picture) => {
+  const rough = tileFbm(x * 0.2 + 0.5, y * 0.2 + 0.5, 12, 4, 121 + picture) - 0.5;
+  const plain = Math.hypot(x, y);
+  const angle = Math.atan2(y, x);
+  // Runs out in points, with drops thrown further
+  const points = Math.max(Math.sin(angle * (5 + picture) + picture * 2 + rough * 5), 0) ** 3 * 0.24;
+  const pool = ramp(0.03, -0.05, plain - 0.42 - points + rough * 0.45);
+  const drops = ramp(0.64, 0.68, tileFbm(x * 0.2 + 0.5, y * 0.2 + 0.5, 40, 2, 131 + picture)) * ramp(0.92, 0.6, plain);
+  const alpha = Math.max(pool, drops) * ramp(1, 0.85, plain);
+  const thick = 1 - 0.4 * ramp(0.5, 0.1, plain + rough * 0.4);
+  return [0.5 * thick, 0.03 * thick, 0.035 * thick, alpha * 0.93];
+});
+
 /** 4 x 4 pictures of one ball of fire, from white hot to the last red rags. */
 export const fireSheet = () => sheet(512, 4, (x, y, picture) => {
   const age = picture / 15;

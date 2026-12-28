@@ -1,5 +1,5 @@
 import {
-  AnimationMixer, Group, Mesh, Quaternion, Skeleton, SkinnedMesh, Vector3, type AnimationAction, type AnimationClip,
+  AnimationMixer, Group, MathUtils, Mesh, Quaternion, Skeleton, SkinnedMesh, Vector3, type AnimationAction, type AnimationClip,
   type Bone, type Object3D, type PerspectiveCamera,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -20,7 +20,7 @@ export interface ArmsKit {
   sleeves?: readonly string[];
   gloves?: readonly string[];
   /** Each needs an entry in WEAPONS, and "<name>-raise", "-aim", "-reload" and "-trigger"
-   * in arms-moves, and "-cycle" if it has a bolt to work. */
+   * in arms-moves, and "-cycle" if it has a bolt to work. What isn't a gun needs only "-raise". */
   held?: readonly string[];
   /** What tasks need. Each has an entry in TOOLS. */
   tools?: readonly string[];
@@ -55,6 +55,7 @@ const READY: Wishes = { raised: true, aim: false, trigger: false };
 const LOWERED: Wishes = { raised: false, aim: false, trigger: false };
 const MOVES = ['raise', 'aim', 'cycle', 'reload', 'trigger'] as const;
 type ArmMove = (typeof MOVES)[number];
+const LEVELS = 0.24; // seconds
 const TRIGGER_TURN = 0.3; // radians
 
 /** What is in hand now. */
@@ -146,7 +147,7 @@ export class Arms extends Group {
       object.receiveShadow = true;
       object.frustumCulled = false; // always in view, and the bones move it far from where it was made
     });
-    drawInFront(this);
+    drawInFront(this, () => !this.doing?.task.among);
 
     this.mixer = new AnimationMixer(body);
     this.raise(false);
@@ -192,18 +193,31 @@ export class Arms extends Group {
       return;
     }
     next.model.visible = true;
-    // The moves are set to the right moment by hand, not left to run.
-    for (const move of MOVES) next.actions[move]?.reset().setEffectiveTimeScale(0).setEffectiveWeight(0).play();
+    this.pose(next);
   }
 
-  /** Puts the weapon down, does a task and takes the weapon up again. Ignored while busy with another. */
+  /** Puts the weapon down, does a task and takes the weapon up again. Ignored while busy with another, and for a task
+   * done with a weapon that isn't `ready`. */
   perform(name: TaskName): void {
-    if (!this.doing) this.asked = name;
+    const { with: weapon }: Task = TASKS[name];
+    if (!this.doing && (weapon === undefined || weapon === this.ready)) this.asked = name;
   }
 
   /** The task being done or about to be, during which the player should stand still. */
   get task(): TaskName | undefined {
     return this.doing?.name ?? this.asked;
+  }
+
+  /** The weapon in hand, whatever it is doing. */
+  get holding(): string | undefined {
+    return this.held?.name;
+  }
+
+  /** The weapon that is up with the hands free to use it. */
+  get ready(): string | undefined {
+    if (!this.held || this.task || this.next !== undefined) return undefined;
+    const { raised, reloading, cycling } = this.held.handling;
+    return raised === 1 && reloading === undefined && cycling === undefined ? this.held.name : undefined;
   }
 
   /** Hides the arms and what they hold. Don't use `visible`: that would also take away the light of the flame, and the picture would freeze. */
@@ -230,9 +244,9 @@ export class Arms extends Group {
   /** Call after the camera has moved. During a task the camera should look down by its `lookDown`. */
   update(delta: number, camera: PerspectiveCamera, wishes: Wishes = READY, stride: Stride = STILL): void {
     this.time += delta;
-    if (this.asked && !(this.held && this.held.handling.raised > 0)) this.begin(this.asked);
+    if (this.asked && ((TASKS[this.asked] as Task).with || !(this.held && this.held.handling.raised > 0))) this.begin(this.asked);
     if (this.doing) this.work(delta, this.doing);
-    else this.handle(delta, wishes, camera, stride.amount);
+    if (!this.doing) this.handle(delta, wishes, camera, stride.amount);
     const { phase } = stride;
     const { kick } = this;
     const steady = this.held ? 1 - this.held.handling.aimed * (1 - this.held.weapon.aimedSway) : 1;
@@ -246,7 +260,7 @@ export class Arms extends Group {
       Math.sin(step * 2) * 0.003 * amount + kick.back,
     );
     if (this.doing) this.offset.multiplyScalar(0.3); // the hands rest on what they work on
-    this.rotation.set(Math.sin(this.time * 1.7 + 0.6) * 0.0025 * idle + kick.up + (this.doing?.task.lookDown ?? 0), Math.sin(step) * 0.008 * amount, 0);
+    this.rotation.set(Math.sin(this.time * 1.7 + 0.6) * 0.0025 * idle + kick.up + (this.doing ? this.levelled(this.doing) : 0), Math.sin(step) * 0.008 * amount, 0);
     this.turn.copy(this.quaternion);
     this.quaternion.copy(camera.quaternion).multiply(this.turn);
     this.position.copy(this.offset).applyQuaternion(camera.quaternion).add(camera.position);
@@ -346,9 +360,9 @@ export class Arms extends Group {
     const task: Task = TASKS[name];
     const clip = this.clips.find((one) => one.name === task.move);
     if (!clip) throw new Error(`No animation called ${task.move}`);
-    const tool = task.tool === undefined ? undefined : this.piece(task.tool);
+    const tool = task.with !== undefined ? this.held?.model : task.tool === undefined ? undefined : this.piece(task.tool);
     this.asked = undefined;
-    this.showHeld(false);
+    if (task.with === undefined) this.showHeld(false);
     this.mixer.stopAllAction();
     Object.assign(this.kick, { back: 0, up: 0, backSpeed: 0, upSpeed: 0 });
     this.expectedPitch = undefined; // the player looks elsewhere for a while
@@ -381,10 +395,29 @@ export class Arms extends Group {
     this.happened.push(...task.events.filter(passed).map((event) => event.name));
     for (const sound of task.sounds?.filter(passed) ?? []) this.onSound?.(sound);
     if (now < duration) return;
+    if (task.with !== undefined && this.held) {
+      this.doing = undefined;
+      this.mixer.stopAllAction();
+      this.pose(this.held);
+      return;
+    }
     this.showTool(false);
     this.flame.update(1, false);
     this.doing = undefined;
     this.hold(this.next ?? this.held?.name);
+  }
+
+  /** How far the arms are turned up against the view, which looks down at the work. A weapon that was in view already
+   * must not jump, so then this comes and goes gradually. */
+  private levelled({ task, time, action }: Doing): number {
+    if (task.with === undefined) return task.lookDown;
+    const { duration } = action.getClip();
+    return task.lookDown * MathUtils.smoothstep(time, 0, LEVELS) * (1 - MathUtils.smoothstep(time, duration - LEVELS * 2, duration));
+  }
+
+  /** Gets the moves of a weapon ready. They are set to the right moment by hand, not left to run. */
+  private pose({ actions }: Held): void {
+    for (const move of MOVES) actions[move]?.reset().setEffectiveTimeScale(0).setEffectiveWeight(0).play();
   }
 
   /** Whether the arms are up where they can be seen. */
@@ -403,7 +436,7 @@ export class Arms extends Group {
     const { tool, task } = this.doing!;
     if (!tool) return;
     tool.visible = shown;
-    for (const part of this.loose.get(task.tool!) ?? []) part.visible = shown;
+    for (const part of (task.tool && this.loose.get(task.tool)) || []) part.visible = shown;
   }
 
   private loosePart(tool: string, name: string): Object3D {
@@ -425,7 +458,7 @@ export class Arms extends Group {
     if (!weapon) throw new Error(`Nothing is known about holding ${name}`);
     const actions = Object.fromEntries(MOVES.map((move) => {
       const clip = this.clips.find((one) => one.name === `${name}-${move}`);
-      if (!clip && move === 'cycle' && weapon.fire !== 'bolt') return [move, undefined];
+      if (!clip && (weapon.fire === 'none' ? move !== 'raise' : move === 'cycle' && weapon.fire !== 'bolt')) return [move, undefined];
       if (!clip) throw new Error(`No animation called ${name}-${move}`);
       return [move, this.mixer.clipAction(clip)];
     })) as Held['actions'];

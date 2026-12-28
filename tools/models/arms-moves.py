@@ -188,6 +188,12 @@ def loosen(moved, part="loose"):
     bone.matrix_basis = base.inverted() @ moved @ base
 
 
+def parked():
+    """The gun's own bones, for work that doesn't use them."""
+    for part in ("loose", "load", "bolt", "extra"):
+        loosen(Matrix(), part)
+
+
 def between(a, b, t):
     """A hand on its way between two (wrist, turn)."""
     return Vector(mix(a[0], b[0], t)), a[1].to_quaternion().slerp(b[1].to_quaternion(), t).to_matrix()
@@ -397,6 +403,27 @@ record("rifle-cycle", 1.15, rifle_cycle, whole=True)
 record("rifle-reload", 3.2, rifle_reload, whole=True)
 record("rifle-trigger", 0.2, lambda t: trigger(t, STRAIGHT["index"], (10, 44, 30), (12, 56, 38)), TRIGGER)
 
+# --- Knife ---
+# In his right fist, the blade up and turned in. His left hand stays out of sight until it is needed.
+
+KNIFE_HOLD = ((-0.135, -0.400, -0.215), (-38, 0, 24))
+KNIFE_LOW = ((-0.150, -0.280, -0.500), (-10, 0, 16))
+KNIFE_FINGERS = dict(index=(62, 80, 42), middle=(66, 84, 44), ring=(68, 84, 44), little=(70, 80, 42), thumb=((44, -26, 46), 26, 30))
+ALONG, PALM = Vector((0, -0.64, -0.77)), Vector((1, 0, 0))  # his hand, seen from the knife: half in line with the blade
+KNIFE_RIGHT = (-ALONG * 0.078 - PALM * 0.030, ALONG, PALM)
+
+
+def knife(place, left=BESIDE, left_fingers=OPEN_FINGERS, elbow=(-0.6, 0.2, -1), lean=(0, 0.05, 0), left_lean=(0, 0, 0)):
+    carry(place)
+    parked()
+    reach("_r", *held(place, *KNIFE_RIGHT), elbow, lean)
+    fingers("_r", **KNIFE_FINGERS)
+    reach("_l", *left, (0.8, 0.1, -0.9), left_lean)
+    fingers("_l", **left_fingers)
+
+
+KNIFE_RAISE = 0.36
+
 # --- Work without a gun ---
 # Each starts and ends out of sight. What he works on is at a fixed place in front of his eyes, which
 # src/game/arms/tasks.ts repeats: change them together. How he does each of these is made up.
@@ -420,12 +447,6 @@ def pinch(end, spot_, along, palm, bends):
 
 def hinge(part, point, degrees):
     loosen(Matrix.Translation(point) @ Matrix.Rotation(math.radians(degrees), 4, "X") @ Matrix.Translation(-Vector(point)), part)
-
-
-def parked():
-    """The gun's own bones, for work that doesn't use them."""
-    for part in ("loose", "load", "bolt", "extra"):
-        loosen(Matrix(), part)
 
 
 # Cutting a chain 0.85 m ahead and 0.36 m below his eyes
@@ -556,9 +577,68 @@ def shove(t):
     fingers("_l", **mix(OPEN_FINGERS, FLAT, up))
 
 
+# Killing a guard from behind with the knife. He stands a little to the player's left, and moves as in "caught" in
+# soldier-moves.py, which starts at SEIZED: his places below were measured there, seen from the player's eyes.
+SEIZED, CUT, LET_GO = 0.25, 0.74, 1.27
+THROAT = Vector((0.100, -0.550, -0.270))
+# From his throat once he is pulled back
+HIS_SHOULDER = [(at, Vector(THROAT) + Vector(place), False) for at, place in (
+    (0, (0.168, -0.130, -0.070)), (0.08, (0.168, -0.041, -0.071)), (0.24, (0.168, 0.023, -0.082)), (0.44, (0.168, 0.057, -0.087)),
+    (0.66, (0.170, 0.056, -0.088)), (0.80, (0.202, 0.034, -0.107)), (1.04, (0.255, -0.006, -0.154)))]
+GRAB = dict(index=(34, 44, 24), middle=(38, 46, 26), ring=(42, 48, 28), little=(46, 48, 28), thumb=((18, 14, 0), 10, 12))
+
+
+def blade(where, along, palm):
+    """Places the knife: its origin in his hand, the way the blade points and the way his palm faces."""
+    k = Vector(along).normalized()
+    x = Vector(palm)
+    x = (x - k * x.dot(k)).normalized()
+    return Matrix.Translation(where) @ Matrix((x, -k, x.cross(-k))).transposed().to_4x4()
+
+
+SILENCE = [
+    (0.0, spot(KNIFE_HOLD)),
+    (0.24, blade((-0.120, -0.510, -0.170), (0.55, -0.80, 0.25), (0.6, 0.3, -0.7))),  # past his right shoulder
+    (0.46, blade(THROAT + Vector((-0.100, -0.075, 0.020)), (0.97, -0.10, 0.02), (0.1, 0.6, -0.8))),
+    (0.62, blade(THROAT + Vector((-0.085, -0.016, 0.004)), (0.97, -0.05, 0.04), (0.1, 0.6, -0.8))),
+    (0.72, blade(THROAT + Vector((-0.080, -0.010, 0.002)), (0.97, -0.05, 0.04), (0.1, 0.6, -0.8))),
+    (0.88, blade(THROAT + Vector((-0.235, 0.010, 0.010)), (0.90, -0.42, 0.10), (0.2, 0.6, -0.8))),
+    (1.04, blade((-0.190, -0.460, -0.190), (0.45, -0.80, 0.35), (0.6, 0.3, -0.7))),
+    (1.35, blade((-0.180, -0.430, -0.210), (0.40, -0.75, 0.50), (0.8, 0.1, -0.5))),
+    (1.95, spot(KNIFE_HOLD)),
+]
+
+
+def path(keys, t):
+    for (start, a), (end, b) in zip(keys, keys[1:]):
+        if t <= end:
+            way = ease(t, start, end)
+            turn = a.to_quaternion().slerp(b.to_quaternion(), way)
+            return Matrix.Translation(a.translation.lerp(b.translation, way)) @ turn.to_matrix().to_4x4()
+    return keys[-1][1]
+
+
+def silence(t):
+    place = path(SILENCE, t)
+    over = ease(t, 0.05, 0.30) - ease(t, 0.95, 1.40)  # his elbow goes out, past the man's shoulder
+    shoulder = Vector(follow(HIS_SHOULDER, max(t - SEIZED, 0)))
+    along, palm = Vector((-0.35, -0.85, -0.10)).normalized(), Vector((-0.50, 0.10, -0.86)).normalized()  # over the top of it
+    grab = shoulder - along * 0.075 - palm * 0.090, frame(along, palm)
+    onto = ease(t, 0.0, SEIZED)
+    gone = ease(t, LET_GO, LET_GO + 0.45)
+    hand = between(BESIDE, grab, onto)
+    hand = between(hand, BESIDE, gone)
+    out = Vector((0.05, 0, 0)) * 4 * onto * (1 - onto)
+    grip = ease(t, SEIZED - 0.05, SEIZED + 0.06) - ease(t, LET_GO - 0.06, LET_GO + 0.08)
+    knife(place, (hand[0] + out, hand[1]), mix(OPEN_FINGERS, GRAB, grip), mix((-0.6, 0.2, -1), (-1, 0.35, -0.55), over),
+          mix((0, 0.05, 0), (-0.04, -0.10, 0.02), over), Vector((0, -0.06, 0)) * (onto - gone))
+
+
 SHOVES = (0.75, 1.45)
 record("cut", 3.1, cut, whole=True)
 record("place-charge", 3.35, place_charge, whole=True)
 record("light-fuse", 3.5, light, whole=True)
 record("shove", 2.1, shove, whole=True)
+record("knife-raise", KNIFE_RAISE, lambda t: knife(spot(mix(KNIFE_LOW, KNIFE_HOLD, ease(t, 0, KNIFE_RAISE)))), whole=True)
+record("silence", 1.95, silence, whole=True)
 kit.finish()

@@ -6,7 +6,7 @@ export type Move =
   | 'legs-stand' | 'legs-brace' | 'legs-turn' | 'legs-walk' | 'legs-run'
   | 'body-calm' | 'body-walk' | 'body-run' | 'body-suspicious' | 'body-alert' | 'body-search'
   | 'body-ready' | 'body-port' | 'body-aim' | 'body-fire' | 'body-unsling' | 'body-reload'
-  | 'fall-back' | 'fall-front' | 'fall-side';
+  | 'caught' | 'fall-back' | 'fall-front' | 'fall-side';
 
 /** Knocked onto his back, down on his face, or folding onto his left side. */
 export type Fall = 'back' | 'front' | 'side';

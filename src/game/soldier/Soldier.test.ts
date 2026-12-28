@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { SkinnedMesh, Vector3, type Object3D } from 'three';
 import { beforeAll, expect, test, vi } from 'vitest';
 import { loadTestModel } from './loadTestModel';
 import type { SoldierAction, SoldierModel } from './Soldier';
@@ -72,6 +72,41 @@ test.each(['back', 'front', 'side'] as const)('he ends up lying on the ground, n
     expect(y, name).toBeLessThan(0.5);
   }
   expect(man.getObjectByName('guard-rifle')!.getWorldPosition(new Vector3()).y).toBeCloseTo(0.03);
+});
+
+/** The lowest point of his surface around each bone, in metres. */
+function lowest(man: Object3D): Map<string, number> {
+  const lows = new Map<string, number>();
+  const spot = new Vector3();
+  man.updateMatrixWorld(true);
+  man.traverse((mesh) => {
+    if (!(mesh instanceof SkinnedMesh) || !mesh.visible) return;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    for (let i = 0; i < position!.count; i++) {
+      const main = [0, 1, 2, 3].reduce((best, k) => (skinWeight!.getComponent(i, k) > skinWeight!.getComponent(i, best) ? k : best));
+      const bone = mesh.skeleton.bones[skinIndex!.getComponent(i, main)]!.name;
+      const { y } = mesh.localToWorld(mesh.getVertexPosition(i, spot));
+      lows.set(bone, Math.min(lows.get(bone) ?? Infinity, y));
+    }
+  });
+  return lows;
+}
+
+test.each([
+  ['back', ['hips', 'chest', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r']],
+  ['front', ['hips', 'chest', 'head', 'hand_l', 'hand_r', 'shin_l', 'shin_r', 'foot_l', 'foot_r']],
+  ['side', ['hips', 'chest', 'head', 'upperarm_l', 'hand_l', 'thigh_l', 'shin_l', 'foot_l', 'foot_r']],
+] as const)('nothing that should lie on the ground floats above it: %s', (way, resting) => {
+  for (const build of ['thin', 'normal', 'heavy'] as const) {
+    const { man } = after(1, {}, { build });
+    man.fall(new Vector3(0, 0, -1), way);
+    for (let t = 0; t < 4; t += 1 / 30) man.update(1 / 30);
+    const lows = lowest(man);
+    for (const bone of resting) expect(lows.get(bone), `${build}: ${bone}`).toBeLessThan(0.04);
+    // Only soft things may sink in
+    expect(lows.get('head'), build).toBeGreaterThan(-0.03);
+    for (const hand of ['hand_l', 'hand_r']) expect(lows.get(hand), `${build}: ${hand}`).toBeGreaterThan(-0.03);
+  }
 });
 
 test('he flinches when hit and then stands as before', () => {

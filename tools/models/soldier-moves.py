@@ -1,4 +1,5 @@
 """How the soldier moves: a skeleton with animations and no body, so it builds in seconds.
+It reads the finished soldier.glb to know where his surface is when he falls, so build `soldier` first.
 
 Each animation moves either the legs or the upper body, so the game can mix them. The walk
 and run are made for the speeds below, in metres per second. The game plays them faster or
@@ -28,6 +29,32 @@ SLOPE = 8  # degrees his shoulders hang below how he was built
 SIDES = (("_l", 1), ("_r", -1))
 LEGS = ["hips", *(bone + end for bone in ("thigh", "shin", "foot", "toe") for end, _ in SIDES)]
 
+
+
+def surface():
+    """The points of the finished soldier that stick out furthest around each bone, as (bones, places, weights, main bone)."""
+    bpy.ops.import_scene.gltf(filepath=os.path.join(os.path.dirname(__file__), "../../public/assets/models/soldier.glb"))
+    ways = np.random.default_rng(1).normal(size=(60, 3))
+    names, places, weights = [], [], []
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.name not in ("coat", "gear", "helmet", "face", "hands-gloved"):
+            continue
+        groups = [g.name for g in obj.vertex_groups]
+        spots = np.array([obj.matrix_world @ v.co for v in obj.data.vertices])
+        held = [{groups[g.group]: g.weight for g in v.groups if g.weight > 0.01} for v in obj.data.vertices]
+        main = np.array([max(h, key=h.get) for h in held])
+        for bone in set(main):
+            mine = np.flatnonzero(main == bone)
+            for i in set(mine[np.argmax(spots[mine] @ ways.T, axis=0)]):
+                names.append(bone)
+                places.append(spots[i])
+                weights.append(held[i])
+    bones = sorted({b for h in weights for b in h})
+    shares = np.array([[h.get(b, 0) for b in bones] for h in weights])
+    return bones, np.array(places), shares / shares.sum(axis=1, keepdims=True), np.array(names)
+
+
+SKIN = surface()
 kit.start()
 bpy.context.scene.render.fps = 30
 knuckles = body.hand(1.0)[1]
@@ -489,12 +516,6 @@ def reload(t):
 
 # --- falling: say how his joints bend, and the ground does the rest ---
 
-# Places on him that can touch the ground: bone, centimetres (x, forward, up), radius
-TOUCH = [("hips", (x, 0, 98), 13) for x in (-6, 6)] + [("chest", (x, 0, z), 13) for x in (-7, 7) for z in (122, 134)]
-TOUCH += [("spine", (x, 12, 105), 5) for x in (-9, 9)] + [("head", (0, 0, 168), 13)]
-TOUCH += [(bone + end, tuple(np.array(at) * (sign, 1, 1)), size) for end, sign in SIDES for bone, at, size in (
-    ("upperarm", JOINTS["upperarm"], 8), ("forearm", JOINTS["forearm"], 6), ("hand", JOINTS["hand"], 4.5),
-    ("shin", JOINTS["shin"], 7.5), ("foot", (10.2, -6, 2), 2), ("foot", (11.3, 11, 3), 3), ("toe", (11.5, 18, 2.5), 2.5))]
 CHAINS = {}
 for bone in rig.pose.bones:
     CHAINS[bone.name] = (*(p.name for p in reversed(bone.parent_recursive)), bone.name)
@@ -514,8 +535,58 @@ REST = {name: (0, 0, 0) for name in ("hips", "spine", "chest", "neck", "head", "
 REST.update(arm_l=(0.16, -0.06, -1, 0.08, 0.24, -1), arm_r=(0.16, -0.06, -1, 0.08, 0.24, -1))
 
 
-def fall(name, keys):
-    """`keys` are (seconds, how to get there, changed joints). Joints that aren't named stay as they were."""
+def lying():
+    """Where the points of SKIN are in this pose, in metres."""
+    bones, places, weights, _ = SKIN
+    moved = np.array([np.array(carried(*CHAINS[b]))[:3] for b in bones])
+    points = np.c_[places, np.ones(len(places))]
+    return np.einsum("vb,bij,vj->vi", weights, moved, points)
+
+
+def settle(pose, resting):
+    """Lets go of him: bends the joints a little until everything in `resting` lies on the ground.
+    Returns the new pose and how high he must be. Without this he lies stiffly on one elbow, in the air."""
+    names = [n for n in pose if not n.startswith("toe")]
+    start = np.concatenate([np.array(pose[n], float) for n in names] + [[0.0]])
+    # How far each number may go for the price of a centimetre above the ground
+    ease = np.concatenate([np.full(len(pose[n]), 0.15 if n.startswith("arm") else 3 if n in ("spine", "chest") else 8) for n in names] + [[1000.0]])
+    parts = [(SKIN[3] == b, b in resting, 0.3 if b.startswith("thigh") else 1) for b in sorted(set(SKIN[3]))]
+
+    def unpack(x):
+        cuts = np.cumsum([len(pose[n]) for n in names])[:-1]
+        return {**pose, **{n: tuple(v) for n, v in zip(names, np.split(x[:-1], cuts))}}
+
+    def wrong(x):
+        fall_pose(unpack(x))
+        rig.pose.bones["hips"].location = (0, 0, 0)
+        up = lying()[:, 2] * 100 + x[-1]
+        lows = [(up[mine].min(), rests, firm) for mine, rests, firm in parts]
+        return np.array([low if low > 0 and rests else 2 * firm * min(low, 0) for low, rests, firm in lows] + list((x - start) / ease))
+
+    fall_pose(pose)
+    x = start.copy()
+    x[-1] = -lying()[:, 2].min() * 100
+    now, damp = wrong(x), 1.0
+    for _ in range(25):
+        slope = np.array([(wrong(x + step) - now) / step.sum() for step in np.diag(ease * 0.02)]).T
+        while damp < 1e6:
+            step = np.linalg.solve(slope.T @ slope + damp * np.diag(1 / ease ** 2), -slope.T @ now)
+            new = wrong(x + step)
+            if new @ new < now @ now:
+                x, now, damp = x + step, new, damp / 4
+                break
+            damp *= 4
+        else:
+            break
+    return unpack(x), (x[-1] - SINKS) / 100
+
+
+SINKS = 0.8  # centimetres his weight presses into cloth and snow
+
+
+def fall(name, keys, resting=()):
+    """`keys` are (seconds, how to get there, changed joints). Joints that aren't named stay as they were.
+    In the end the bones in `resting` lie on the ground."""
     full, last = [], dict(REST)
     for when, ease_, changed in keys:
         last = {**last, **changed}
@@ -523,6 +594,11 @@ def fall(name, keys):
     hips_bone = rig.pose.bones["hips"]
     level = hips_bone.bone.matrix_local.to_3x3().inverted()
     where, touching = Vector((0, 0, 0)), None
+    height = 0
+    if resting:
+        when, ease_, last = full[-1]
+        last, height = settle(last, resting)
+        full[-1] = when, ease_, last
 
     def pose(t):
         nonlocal where, touching
@@ -533,13 +609,14 @@ def fall(name, keys):
         u = {"speeding": u ** 1.8, "slowing": 1 - (1 - u) ** 2, "smooth": smooth(u)}[ease_]
         fall_pose({n: tuple(np.array(before[n], float) * (1 - u) + np.array(after[n], float) * u) for n in before})
         hips_bone.location = (0, 0, 0)
-        spots = [carried(*CHAINS[bone]) @ Vector(out(at)) for bone, at, _ in TOUCH]
-        lows = [p.z - size / 100 for p, (_, _, size) in zip(spots, TOUCH)]
+        spots = [Vector(p) for p in lying()]
+        lows = [p.z for p in spots]
         if touching is not None:  # what touched the ground stays where it was
             index, spot = touching
             where = Vector((spot.x - spots[index].x, spot.y - spots[index].y, 0))
         low = int(np.argmin(lows))
-        where = Vector((where.x, where.y, -lows[low]))
+        part = u if resting and i == len(full) - 1 else 0
+        where = Vector((where.x, where.y, -lows[low] * (1 - part) + height * part))
         touching = low, spots[low] + where
         hips_bone.location = level @ where
     record(name, full[-1][0], LEGS + [b for b in UPPER if b not in ("rifle", "bolt")], pose, step=1)
@@ -581,10 +658,31 @@ FALLS = {
         (1.25, "speeding", {"hips": (6, 80, 0), "spine": (10, 4, 0), "chest": (10, 4, 0), "head": (12, -8, 0), "thigh_l": (-52, 0, 0), "shin_l": (92, 0, 0), "thigh_r": (-40, 0, 0), "shin_r": (78, 0, 0),
                             "arm_l": (0.1, 0.9, 0.1, 0.0, 0.9, 0.3), "arm_r": (0.3, 0.5, -0.8, -0.3, 0.9, -0.2)}),
         (1.38, "smooth", {"hips": (4, 90, 0), "head": (8, 6, 0)}),
-        (2.0, "slowing", {"hips": (4, 93, 0), "spine": (7, 2, 0), "chest": (7, 2, 0), "head": (14, 12, 0), "thigh_l": (-38, 0, 0), "shin_l": (62, 0, 0), "thigh_r": (-54, 0, 0), "shin_r": (84, 0, 0),
+        (2.0, "slowing", {"hips": (4, 93, 0), "spine": (7, 2, 0), "chest": (7, 2, 0), "head": (14, 12, 0), "thigh_l": (-38, 0, 0), "shin_l": (62, 0, 0), "thigh_r": (-72, 0, 0), "shin_r": (88, 0, 0),
                           "arm_l": (0.0, 1, 0.15, 0.0, 0.8, 0.6), "arm_r": (0.0, 0.75, -0.65, -0.3, 1, 0.1)}),
     ],
 }
+
+LIMBS = ("upperarm", "forearm", "hand", "shin", "foot")
+RESTING = {
+    "fall-back": {"hips", "chest", "head", "thigh_r", *(b + end for b in ("upperarm", "forearm", "hand", "foot") for end, _ in SIDES), "shin_r"},
+    "fall-front": {"hips", "chest", "head", *(b + end for b in LIMBS for end, _ in SIDES)},
+    "fall-side": {"hips", "chest", "head", "thigh_l", "shoulder_l", *(b + "_l" for b in LIMBS), "hand_r", "shin_r", "foot_r"},
+}
+
+# Seized from behind: pulled back off his balance with his chin up, his hands going to the arm at his throat, then
+# his strength leaves him. The player's arms follow this in arms-moves.py: "silence". Change them together.
+CAUGHT = [
+    (0, "smooth", {}),
+    (0.24, "slowing", {"hips": (-3, 0, 0), "spine": (-4, 0, 0), "chest": (-6, 0, 3), "neck": (-4, 5, 0), "head": (-8, 12, 4), "shoulder_l": (0, -8, 0), "shoulder_r": (0, 8, 0),
+                       "thigh_l": (-20, 0, 0), "shin_l": (30, 0, 0), "foot_l": (-7, 0, 0), "thigh_r": (-12, 0, 0), "shin_r": (22, 0, 0), "foot_r": (-7, 0, 0),
+                       "arm_l": (0.6, 0.5, -0.7, 0.1, 0.9, 0.4), "arm_r": (0.6, 0.4, -0.8, 0.2, 0.9, 0.3)}),
+    (0.44, "smooth", {"hips": (-4, 0, 0), "spine": (-5, 0, 0), "chest": (-7, 0, 4), "neck": (-5, 9, 0), "head": (-9, 20, 8),
+                      "arm_l": (0.45, 0.8, -0.45, -0.5, 0.35, 0.8), "arm_r": (0.5, 0.7, -0.6, -0.3, 0.5, 0.8)}),
+    (0.60, "smooth", {"head": (-10, 21, 10), "arm_l": (0.4, 0.85, -0.4, -0.5, 0.2, 0.85), "arm_r": (0.45, 0.8, -0.55, -0.35, 0.35, 0.85)}),
+    (1.05, "smooth", {"hips": (-3, 3, 0), "spine": (0, 2, 0), "chest": (-1, 2, 2), "neck": (2, 5, 0), "head": (6, 12, 6), "thigh_l": (-30, 0, 0), "shin_l": (50, 0, 0), "foot_l": (-17, 0, 0), "thigh_r": (-24, 0, 0), "shin_r": (44, 0, 0), "foot_r": (-17, 0, 0),
+                      "arm_l": (0.4, 0.6, -0.7, -0.5, 0.4, 0.7), "arm_r": (0.4, 0.5, -0.8, -0.4, 0.5, 0.6)}),
+]
 
 WALK_TIME, RUN_TIME = 1.0, 0.667
 record("legs-stand", 9, LEGS, stand)
@@ -608,7 +706,8 @@ record("body-fire", FIRE_TIME, UPPER, fire, step=1)
 record("body-unsling", UNSLING_TIME, UPPER, unsling, step=1)
 record("body-reload", RELOAD_TIME, UPPER, reload, step=1)
 for name, keys in FALLS.items():
-    fall(name, keys)
+    fall(name, keys, RESTING[name])
+fall("caught", CAUGHT)
 kit.turn(rig, "hips")
 rig.pose.bones["hips"].location = (0, 0, 0)
 kit.animate("eyes-wander", [rig])

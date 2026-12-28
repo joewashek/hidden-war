@@ -12,13 +12,19 @@ export const TOOLS: Readonly<Record<string, Tool>> = {
   matches: { parts: { loose: 'match' } },
 };
 
-/** Work done with the hands and no gun. All times are in seconds from its start. */
+/** Work done with the hands, most of it without a weapon. All times are in seconds from its start. */
 export interface Task {
   /** The movement in arms-moves. */
   move: string;
   tool?: string;
+  /** Done with this weapon, straight from holding it ready, and ends that way too. Other tasks put the weapon away first. */
+  with?: string;
+  /** The hands reach around something, so they are drawn among the world and not in front of it. */
+  among?: boolean;
+  /** Seconds to step up to the work. */
+  stepUp?: number;
   /** Where the thing worked on has to be, seen from the player's eyes with their head level, in metres. */
-  target: { ahead: number; below: number };
+  target: { ahead: number; below: number; left?: number };
   /** How far the player looks down at it, in radians. */
   lookDown: number;
   /** What the game must react to. */
@@ -66,6 +72,15 @@ export const TASKS = {
     events: [{ name: 'struck', at: 1.0 }, { name: 'lit', at: 2.6 }],
     flame: { part: 'match', at: [0, 0, 0.047], from: 1.0, to: 2.9 },
     sounds: [{ file: 'match.ogg', at: 1.0, from: 0, to: 1.9, volume: 0.45 }],
+  },
+  // Killing a guard from behind. The target is his throat once he has been pulled back; see Takedown.ts.
+  silence: {
+    move: 'silence', with: 'knife', among: true, stepUp: 0.2, target: { ahead: 0.55, below: 0.27, left: 0.1 }, lookDown: 0.26,
+    events: [{ name: 'seized', at: 0.25 }, { name: 'slit', at: 0.74 }, { name: 'let go', at: 1.27 }],
+    sounds: [
+      { file: 'knife-seize.ogg', at: 0.25, from: 0, to: 0.51, volume: 0.24 },
+      { file: 'knife-slit.ogg', at: 0.74, from: 0, to: 0.5, volume: 0.45 },
+    ],
   },
 } as const satisfies Record<string, Task>;
 

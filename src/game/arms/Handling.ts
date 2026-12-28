@@ -93,7 +93,7 @@ export class Handling {
       Math.min(Math.max(value + (up ? delta : -delta) / seconds, 0), 1);
     // Down only from the ready pose, and up into it, as that is where the moves meet.
     if (!busy) {
-      if (this.raised === 1) this.aimed = step(this.aimed, wishes.aim && wishes.raised && !this.reloadWanted && !mustCycle, this.timing.aim);
+      if (this.raised === 1) this.aimed = step(this.aimed, wishes.aim && this.mechanism.fire !== 'none' && wishes.raised && !this.reloadWanted && !mustCycle, this.timing.aim);
       if (this.aimed === 0) this.raised = step(this.raised, wishes.raised, this.timing.raise);
       if (this.reloadWanted && this.raised === 1 && this.aimed === 0) {
         this.reloadWanted = false;
@@ -101,7 +101,7 @@ export class Handling {
       } else if (mustCycle && this.raised === 1 && this.aimed === 0) this.cycling = 0;
     }
 
-    const free = this.reloading === undefined && this.cycling === undefined && (!this.spent || this.rounds === 0) && !this.reloadWanted && this.raised === 1 && wishes.raised;
+    const free = this.mechanism.fire !== 'none' && this.reloading === undefined && this.cycling === undefined && (!this.spent || this.rounds === 0) && !this.reloadWanted && this.raised === 1 && wishes.raised;
     if (wishes.trigger && !this.wasPulled) this.pulled = true;
     this.wasPulled = wishes.trigger;
     if (!free) this.pulled = false;

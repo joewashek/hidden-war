@@ -8,6 +8,7 @@ import { lungeAt, TASKS, TOOLS, type Task, type TaskName } from './tasks';
 
 const camera = new PerspectiveCamera();
 const names = Object.keys(TASKS) as TaskName[];
+const bareHanded = names.filter((name) => (TASKS[name] as Task).with === undefined);
 const pieces = new Map<string, Object3D>();
 let arms: Arms;
 
@@ -20,6 +21,8 @@ function perform(name: TaskName, each: () => void = () => {}): string[] {
   const events: string[] = [];
   arms.onTask = (event) => events.push(event);
   lookDown(TASKS[name]);
+  arms.hold((TASKS[name] as Task).with ?? 'colt');
+  for (let i = 0; i < 100; i++) arms.update(0.02, camera);
   arms.perform(name);
   for (let i = 0; i < 600 && arms.task; i++) {
     arms.update(0.02, camera);
@@ -30,7 +33,7 @@ function perform(name: TaskName, each: () => void = () => {}): string[] {
 }
 
 beforeAll(async () => {
-  const things = ['colt', ...Object.keys(TOOLS)];
+  const things = ['colt', 'knife', ...Object.keys(TOOLS)];
   const [body, moves, ...rest] = await Promise.all(['arms', 'arms-moves', ...things].map(loadTestGltf));
   things.forEach((name, i) => pieces.set(name, rest[i]!.scene));
   arms = new Arms(body!.scene, moves!.animations, pieces);
@@ -39,7 +42,7 @@ beforeAll(async () => {
 });
 
 describe('tasks', () => {
-  it.each(names)('%s puts the gun away, does the work, and takes the gun up again', (name) => {
+  it.each(bareHanded)('%s puts the gun away, does the work, and takes the gun up again', (name) => {
     const task: Task = TASKS[name];
     for (let i = 0; i < 100; i++) arms.update(0.02, camera);
     expect(arms.handling!.raised).toBe(1);
@@ -52,6 +55,25 @@ describe('tasks', () => {
     for (const tool of Object.keys(TOOLS)) expect(pieces.get(tool)!.visible, tool).toBe(false);
     for (let i = 0; i < 100; i++) arms.update(0.02, camera);
     expect([arms.handling!.raised, pieces.get('colt')!.visible, arms.handling!.rounds]).toEqual([1, true, 7]);
+  });
+
+  it('silence is done with the knife, straight from holding it and back again without a jump', () => {
+    arms.hold('colt');
+    for (let i = 0; i < 100; i++) arms.update(0.02, camera);
+    arms.perform('silence');
+    expect(arms.task).toBeUndefined();
+    let last: Vector3 | undefined;
+    const events = perform('silence', () => {
+      expect(pieces.get('knife')!.visible).toBe(true);
+      arms.updateMatrixWorld(true);
+      const hand = arms.getObjectByName('hand_r')!.getWorldPosition(new Vector3());
+      if (last) expect(hand.distanceTo(last)).toBeLessThan(0.07); // 3.5 metres per second
+      last = hand;
+    });
+    expect(events).toEqual(TASKS.silence.events.map((event) => event.name));
+    expect(arms.ready).toBe('knife');
+    arms.update(0.02, camera, { raised: true, aim: true, trigger: true });
+    expect([arms.handling!.aimed, arms.handling!.rounds, arms.ready]).toEqual([0, 0, 'knife']);
   });
 
   it.each(names)('%s is heard, at the moments its hands do something', (name) => {

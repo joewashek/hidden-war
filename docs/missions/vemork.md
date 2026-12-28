@@ -56,6 +56,8 @@ raid, and all nine escaped.
   and Sykes trained SOE men in Scotland from July 1940, and their book *Shooting to Live* (1942) shows
   that two-handed hold: https://www.thearmorylife.com/fairbairn-and-sykes-shooting-to-live/ (read as
   a search summary). That the raiders shot this way is our assumption.
+- *Our invention:* killing a guard with the knife. No source read says the raiders did; the real team got in and out without
+  a fight, so the mission must never need it.
 - *Unknown:* how many of each weapon, who carried which, and what lit the fuses.
 
 ## Timeline

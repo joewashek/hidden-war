@@ -68,7 +68,7 @@ References: *Medal of Honor: Allied Assault*, *Hidden & Dangerous 2*.
 - Shared helpers: `kit.py` (shapes, baking, export), `sculpt.py` (soft organic shapes),
   `gun.py` (weapons and tools), `plant_shape.py` (trees and bushes) and `prop.py` (props with photo surfaces).
 - The soldier's animations are in `soldier-moves.py`, apart from his body, so they rebuild
-  in seconds. Legs and upper body are separate, and `src/game/soldier/moves.ts` mixes them.
+  in seconds. Falls settle on the surface of the finished `soldier.glb`, so rebuild them after changing his body. Legs and upper body are separate, and `src/game/soldier/moves.ts` mixes them.
 - The player's own arms (`arms.py`, helper `arm_shape.py`) are the same in every mission, and so
   are their movements (`arms-moves.py`). New clothes are new `sleeves-*` and `gloves-*` models on
   that skeleton, never new arms or animations. `src/game/arms/Arms.ts` puts them on.
@@ -76,6 +76,8 @@ References: *Medal of Honor: Allied Assault*, *Hidden & Dangerous 2*.
   `src/game/arms/weapons.ts`. Don't write code for one weapon; add a setting all can use.
 - Work without a gun, such as cutting or lighting, is a move in `arms-moves.py` and an entry in
   `src/game/arms/tasks.ts`. `HandsOn.ts` moves the player's view to the work and back.
+- Killing a guard from behind is `src/game/Takedown.ts`. The player's half is the task `silence`, the guard's is `caught` in
+  `soldier-moves.py`; they must fit each other. Look at them in the "Knife takedown" scene.
 - What bullets hit goes through `src/game/gunfire/Bullets.ts`, for every weapon and scene. Give it whatever is solid.
 - Plants and rocks stand side by side in one file per kind. `src/lib/nature/Planting.ts` draws many of
   them, and adds the snow, so never model snow onto them.

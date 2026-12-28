@@ -4,6 +4,7 @@ import { AmbientLoop } from '@lib/audio/AmbientLoop';
 import { LineSound } from '@lib/audio/LineSound';
 import { Siren } from '@lib/audio/Siren';
 import { SoundPlayer } from '@lib/audio/SoundPlayer';
+import { Blood } from '@lib/effects/Blood';
 import { BlowingSnow } from '@lib/effects/BlowingSnow';
 import { BurningFuse } from '@lib/effects/BurningFuse';
 import { CloudySky } from '@lib/effects/CloudySky';
@@ -44,6 +45,7 @@ import { Health } from '../game/player/Health';
 import { PlayerSteps } from '../game/player/steps';
 import { Raid, type RaidTask } from '../game/Raid';
 import { SoldierModel } from '../game/soldier/Soldier';
+import { Takedown } from '../game/Takedown';
 import { NATURE_FILES } from './nature';
 import { CHARGE, createYard, DOOR, INSIDE, OPENINGS } from './proof/yard';
 import { plantWood, START } from './proof/wood';
@@ -54,7 +56,7 @@ import { weaponControls } from './viewer/weaponControls';
 // guards, into a room, a charge, a fuse, and out. The place, the guards and the task are made up; the fuse of 30 seconds
 // and the Thompson are as documented for Vemork. See docs/roadmap.md, step 11.
 const NIGHT = 0x0f1624;
-const GUNS = ['thompson', 'colt'];
+const GUNS = ['thompson', 'colt', 'knife'];
 const FUSE_SECONDS = 30;
 const FUSE_END = CHARGE.clone().add(new Vector3(0, 0.13, 0.17)); // held out for the match
 const SHADOWS = 42; // metres around the viewer
@@ -148,12 +150,13 @@ export default defineScene({
     });
     const gunfire = new Gunfire({ ground: solidGround, isSoft: (x, z) => !underRoof(x, z) });
     const boots = new SnowPrints({ ground: field, shape: BOOT, most: 600 });
-    scene.add(charge, explosions, fuse, gunfire, boots);
+    const blood = new Blood({ ground: solidGround, mist: gunfire.smoke });
+    scene.add(charge, explosions, fuse, gunfire, boots, blood);
 
     // Sounds
     const sounds = new SoundPlayer(camera);
     const [playGun, hits, steps, feel, hiss, hum, howl] = await Promise.all([
-      loadWeaponSounds(sounds, [...GUNS, 'rifle'], ['shove', 'placeCharge', 'lightFuse']), HitSounds.load(sounds), PlayerSteps.load(sounds), BlastFeel.load(camera, sounds, ['charge']), FuseSound.load(sounds),
+      loadWeaponSounds(sounds, [...GUNS, 'rifle'], ['shove', 'placeCharge', 'lightFuse', 'silence']), HitSounds.load(sounds), PlayerSteps.load(sounds), BlastFeel.load(camera, sounds, ['charge']), FuseSound.load(sounds),
       sounds.load('assets/sounds/sfx/sfx100v2_loop_machine_01.ogg').then((recording) => new LineSound(sounds, recording, {
         points: [{ x: 2.6, y: 0.5, z: -5.4, share: 1 }], spacing: 100, blend: 0.1, fullVolumeWithin: 1.5, silentBeyond: 22,
       })),
@@ -181,6 +184,7 @@ export default defineScene({
 
     // The raid
     const hands = new HandsOn(arms, player, camera);
+    const takedown = new Takedown({ arms, hands, camera, feet: player.motor.position, guards, blood, blocksSight });
     let raid: Raid | undefined;
     const health = new Health();
     const falls = new Falls(player.motor, health);
@@ -213,6 +217,7 @@ export default defineScene({
       fuse.destroy(); // not there yet
       for (const thing of [...yard.cells, yard.window]) thing.mend();
       for (const guard of guards) guard.reset();
+      takedown.reset();
       health.reset();
       hurt.clear();
       explosions.wipe();
@@ -237,6 +242,7 @@ export default defineScene({
       }
     };
     arms.onTask = (event, tool) => {
+      takedown.onTask(event);
       if (event === 'hit') shaken = 0;
       if (event === 'forced') {
         openFor = 0;
@@ -262,6 +268,7 @@ export default defineScene({
       return Math.hypot(x - target.x, z - target.z) < (task === 'door' ? 1.1 : 1.3) ? task : undefined;
     };
     const work = () => {
+      if (raid?.outcome === 'playing' && takedown.start()) return;
       const task = within();
       if (task === 'door') hands.start('shove', DOOR);
       if (task === 'charge') hands.start('placeCharge', CHARGE);
@@ -279,8 +286,8 @@ export default defineScene({
       const nearest = standing().sort((a, b) => b.sentry.awareness - a.sentry.awareness)[0];
       const filled = Math.round((nearest?.sentry.awareness ?? 0) * 10);
       const goal = raid.alarm.on ? 'ALARM' : raid.next ? GOALS[raid.next] : raid.blasted ? 'Listen' : `Get clear: ${Math.ceil(fuse.left)} s`;
-      return `${goal}\nNoticed ${'■'.repeat(filled)}${'□'.repeat(10 - filled)} · light on you ${Math.round(presence.light * 100)}% · ${player.stance} · ${arms.handling?.rounds ?? 0} rounds${health.wounds ? ` · WOUNDED ${health.wounds} of ${health.most}` : ''}\n`
-        + 'E work · Q crouch · C prone · left fire · right aim · R reload · F lower · 1 2 weapon';
+      return `${goal}\nNoticed ${'■'.repeat(filled)}${'□'.repeat(10 - filled)} · light on you ${Math.round(presence.light * 100)}% · ${player.stance} · ${arms.holding === 'knife' ? 'knife' : `${arms.handling?.rounds ?? 0} rounds`}${health.wounds ? ` · WOUNDED ${health.wounds} of ${health.most}` : ''}\n`
+        + 'E work · Q crouch · C prone · left fire · right aim · R reload · F lower · 1 2 weapon · 3 knife';
     });
     const describe = (game: Raid): string => {
       const again = '\nPress Enter to go again';
@@ -292,6 +299,7 @@ export default defineScene({
       if (game.outcome === 'shot') return `They shot you${again}`;
       if (game.outcome === 'fell') return `The fall killed you${again}`;
       if (game.outcome === 'blown up') return `Too close to the charge${again}`;
+      if (takedown.within) return 'E: kill the guard';
       const task = within();
       return task ? HINTS[task] : '';
     };
@@ -397,6 +405,7 @@ export default defineScene({
         returnFire.active = playing;
         hurt.update(delta);
         for (const guard of guards) guard.update(delta, walk.active ? presence : undefined, over && raid?.outcome !== 'won');
+        takedown.update(delta);
         if (raid) {
           raid.update(delta, standing().map(({ sentry }) => ({
             state: sentry.state, sees: sentry.sees, distance: Math.hypot(presence.position.x - sentry.eye.x, presence.position.z - sentry.eye.z),
@@ -450,6 +459,7 @@ export default defineScene({
         sounds.dispose();
         fuse.dispose();
         explosions.dispose();
+        blood.dispose();
         gunfire.dispose();
         hurt.dispose();
         boots.dispose();

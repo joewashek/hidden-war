@@ -23,6 +23,10 @@ const FORWARD = new Vector3(0, 0, 1);
 const BACK = new Vector3(-0.02, 1.22, -0.17);
 /** Where the slung rifle rests on his shoulder and on his hip, seen from its grip. */
 const UPPER_REST = new Vector3(0, 0, 0.45);
+/** The front of his neck, in metres. */
+const THROAT = new Vector3(0, 1.49, 0.045);
+/** Seconds into a fall at which a man who was held by the throat joins it. */
+const SAGGED = 0.35;
 const MUZZLE = new Vector3(0, 0.052, 0.81);
 const LOWER_REST = new Vector3(0, 0, -0.1);
 /** How far into taking the rifle off his back it leaves the strap: 0 to 1. */
@@ -99,12 +103,13 @@ export class Soldier extends Group {
   private readonly boltHome = new Matrix4();
   /** Moves with his hips, where the butt of the slung rifle lies. */
   private readonly hip = new Object3D();
+  private readonly throat = new Object3D();
   /** Seconds into taking the rifle off his back. 0 is slung. */
   private drawn = 0;
   /** Firing or reloading, and for how many seconds. */
   private busy: { with: 'fire' | 'reload'; time: number } | undefined;
-  /** Set once he is going down or lying there. */
-  private falling: { way: Fall; time: number } | undefined;
+  /** Set once he is going down or lying there, or held by the throat. */
+  private falling: { way: Fall | 'caught'; time: number } | undefined;
   /** The rifle after he let go of it. */
   private dropped: { speed: number; flat: Quaternion; landed: boolean } | undefined;
   /** How far a blow has knocked his upper body over, in radians (x sideways, z forwards), and how fast. */
@@ -141,6 +146,10 @@ export class Soldier extends Group {
     this.bolt = rifle.getObjectByName('bolt')!;
     this.looseSling = rifle.getObjectByName('sling')!;
     this.sling(body);
+    this.throat.position.copy(THROAT);
+    this.add(this.throat);
+    this.updateMatrixWorld(true);
+    body.getObjectByName('head')!.attach(this.throat);
     this.mixer = new AnimationMixer(body);
     for (const clip of clips) {
       const action = this.mixer.clipAction(clip).play();
@@ -150,7 +159,7 @@ export class Soldier extends Group {
       if (clip.name.startsWith('eyes')) continue;
       action.setEffectiveWeight(0);
       this.moves.set(clip.name as Move, action);
-      if (/walk|run|port|unsling|fire|reload|fall/.test(clip.name)) action.timeScale = 0;
+      if (/walk|run|port|unsling|fire|reload|fall|caught/.test(clip.name)) action.timeScale = 0;
     }
     this.neck = body.getObjectByName('neck')!;
     this.footing = new Footing(this, body, (bone) => this.remember(bone));
@@ -268,12 +277,31 @@ export class Soldier extends Group {
 
   /** He goes down and stays there. Returns how, which you can also choose yourself. */
   fall(push: Vector3, way: Fall = chooseFall(this.seenByHim(push), this.look.rifle && this.slung > 0)): Fall {
-    if (this.falling) return this.falling.way;
-    this.falling = { way, time: 0 };
+    if (this.falling && this.falling.way !== 'caught') return this.falling.way;
+    // His knees have already given way if someone held him up
+    this.falling = { way, time: this.falling ? SAGGED : 0 };
+    this.letGo();
+    return way;
+  }
+
+  /** Someone behind him takes him by the throat. He struggles until `fall`, and drops his rifle if it was in his hands. */
+  seize(): void {
+    if (this.falling) return;
+    this.falling = { way: 'caught', time: 0 };
+    this.letGo();
+  }
+
+  /** The front of his neck now, in the world. */
+  throatNow(): Vector3 {
+    this.throat.updateWorldMatrix(true, false);
+    return this.throat.getWorldPosition(new Vector3());
+  }
+
+  /** He can't use his rifle any more. */
+  private letGo(): void {
     this.busy = undefined;
     this.canFire = this.canReload = false;
-    if (this.look.rifle && this.slung === 0) this.dropRifle();
-    return way;
+    if (this.look.rifle && this.slung === 0 && !this.dropped) this.dropRifle();
   }
 
   /** Puts him back on his feet with the rifle on his back, to use him again. */
@@ -294,8 +322,9 @@ export class Soldier extends Group {
     return way.lengthSq() > 0 ? way.normalize() : way.set(0, 0, -1);
   }
 
-  private lieDown(delta: number, falling: { way: Fall; time: number }): void {
-    const mine = `fall-${falling.way}` as const;
+  private lieDown(delta: number, falling: { way: Fall | 'caught'; time: number }): void {
+    const caught = falling.way === 'caught';
+    const mine: Move = falling.way === 'caught' ? 'caught' : `fall-${falling.way}`;
     const clip = this.moves.get(mine)!.getClip();
     falling.time = Math.min(falling.time + delta, clip.duration - 0.001);
     for (const [name, action] of this.moves) {
@@ -304,11 +333,12 @@ export class Soldier extends Group {
     }
     this.moves.get(mine)!.time = falling.time;
     this.animate(delta);
-    if (this.ground) this.footing.lie(this.ground, MathUtils.smoothstep(falling.time / clip.duration, 0.2, 0.65));
+    if (this.ground && caught) this.footing.stand(this.ground, delta);
+    else if (this.ground) this.footing.lie(this.ground, MathUtils.smoothstep(falling.time / clip.duration, 0.2, 0.65));
     this.sway(delta);
     this.placeRifle();
     this.moveDropped(delta);
-    const shut = Math.min(falling.time / (clip.duration * 0.8), 1);
+    const shut = caught ? 0 : Math.min(falling.time / (clip.duration * 0.8), 1);
     for (const mesh of this.meshes) {
       setShape(mesh, 'blink', shut);
       setShape(mesh, 'shout', 0.35 * (1 - shut));

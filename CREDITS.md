@@ -46,7 +46,7 @@
 - `public/assets/sounds/sfx/sfx100v2_footstep_wood_*.ogg` (01 to 04)
   From "100 CC0 SFX #2", https://opengameart.org/content/100-cc0-sfx-2
   Licence: CC0.
-- `public/assets/sounds/sfx/hit-*.ogg`, `cut-*.ogg`, `door-*.ogg`, `charge-*.ogg`, `match.ogg` and `ricochet-*.ogg`
+- `public/assets/sounds/sfx/hit-*.ogg`, `cut-*.ogg`, `door-*.ogg`, `charge-*.ogg`, `knife-*.ogg`, `match.ogg` and `ricochet-*.ogg`
   Laid together from `art/sounds/layers/` by `tools/build-layered-sounds.py`. All its sources are CC0:
   - `bfh1_*`: "75 CC0 breaking / falling / hit sfx" by rubberduck, https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
   - `mw_*`: "100 CC0 metal and wood SFX" by rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx

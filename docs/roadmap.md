@@ -249,6 +249,9 @@ Guards who are certain of the player stop and shoot back (`src/game/gunfire/Mark
 for the rest). The third wound ends the raid. A shot or the siren makes every guard who hears it take his rifle
 in his hands, so he fires sooner; footsteps don't. In "Firing range", tick "The men shoot back".
 
+Added 28 December 2026: with the knife in hand (3), E kills an unaware guard from close behind (`src/game/Takedown.ts`). See
+"Knife takedown". It waits for the user's verdict. Nobody finds the body yet.
+
 ---
 
 ## Decided: how we make models
