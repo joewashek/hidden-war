@@ -135,6 +135,7 @@ export class FirstPersonController {
     const wasAirborne = motor.state === 'airborne';
     motor.update(delta, {
       move: this.move,
+      sideways: right ? 1 / Math.hypot(forward, right) : 0,
       sprint: pressed('ShiftLeft', 'ShiftRight') === 1,
       stance: this.stance,
       jump: held.has('Space'),

@@ -22,6 +22,15 @@ test('reaches the speed of each stance on the flat, sprinting only when standing
   expect(run(0, 2, input(1, 0, { sprint: true, stance: 'prone' })).velocity.x).toBeCloseTo(proneSpeed);
 });
 
+test('crawls more slowly to the side, and in between on a diagonal', () => {
+  const { proneSpeed, proneStrafeSpeed } = DEFAULT_MOTOR_SETTINGS;
+  const speed = (sideways: number) => run(0, 2, input(1, 0, { stance: 'prone', sideways })).velocity.x;
+  expect(speed(1)).toBeCloseTo(proneStrafeSpeed);
+  expect(speed(Math.SQRT1_2)).toBeGreaterThan(proneStrafeSpeed);
+  expect(speed(Math.SQRT1_2)).toBeLessThan(proneSpeed);
+  expect(run(0, 2, input(1, 0, { sideways: 1 })).velocity.x).toBeCloseTo(DEFAULT_MOTOR_SETTINGS.walkSpeed);
+});
+
 test('moves the same distance at different frame rates', () => {
   const slow = run(20, 4, input(1), 20).position.x;
   expect(run(20, 4, input(1), 144).position.x).toBeCloseTo(slow, 1);

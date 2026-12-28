@@ -13,6 +13,8 @@ export interface MotorSettings {
   sprintSpeed: number;
   crouchSpeed: number;
   proneSpeed: number;
+  /** Crawling straight to the side. Diagonals fall in between. */
+  proneStrafeSpeed: number;
   jumpSpeed: number;
   gravity: number;
   /** Degrees. On anything steeper the character slides and can't push uphill. */
@@ -29,7 +31,8 @@ export const DEFAULT_MOTOR_SETTINGS: MotorSettings = {
   walkSpeed: 4,
   sprintSpeed: 7,
   crouchSpeed: 1.8,
-  proneSpeed: 0.8,
+  proneSpeed: 0.6,
+  proneStrafeSpeed: 0.4,
   jumpSpeed: 3.6,
   gravity: 9.81,
   maxSlope: 45,
@@ -41,6 +44,8 @@ export const DEFAULT_MOTOR_SETTINGS: MotorSettings = {
 export interface MotorInput {
   /** Wanted direction in world space, length 0 to 1. y is ignored. */
   move: Vector3;
+  /** How far `move` points to the character's side: 0 is straight ahead or back, 1 straight sideways. 0 if left out. */
+  sideways?: number;
   stance: Stance;
   /** Only works while standing. */
   sprint: boolean;
@@ -160,7 +165,7 @@ export class CharacterMotor {
     }
   }
 
-  private walk({ move, sprint, stance }: MotorInput): void {
+  private walk({ move, sideways = 0, sprint, stance }: MotorInput): void {
     const { velocity, settings, gradient } = this;
     const amount = Math.min(Math.hypot(move.x, move.z), 1);
     let x = 0;
@@ -172,7 +177,7 @@ export class CharacterMotor {
       const base = {
         standing: sprint ? settings.sprintSpeed : settings.walkSpeed,
         crouching: settings.crouchSpeed,
-        prone: settings.proneSpeed,
+        prone: 1 / Math.hypot(Math.sqrt(1 - sideways ** 2) / settings.proneSpeed, sideways / settings.proneStrafeSpeed),
       }[stance];
       const climb = gradient.x * x + gradient.z * z;
       // Speed is along the ground, so it covers less distance on a slope, and

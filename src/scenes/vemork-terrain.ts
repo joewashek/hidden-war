@@ -109,6 +109,7 @@ export default defineScene({
     movement.add(player.motor.settings, 'sprintSpeed', 1, 20);
     movement.add(player.motor.settings, 'crouchSpeed', 0.5, 5);
     movement.add(player.motor.settings, 'proneSpeed', 0.2, 3);
+    movement.add(player.motor.settings, 'proneStrafeSpeed', 0.2, 3);
     movement.add(player.motor.settings, 'uphillPenalty', 0, 1);
     movement.add(player.motor.settings, 'maxSlope', 20, 80);
     movement.add(player, 'headBob', 0, 0.1);
