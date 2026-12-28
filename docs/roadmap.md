@@ -231,7 +231,7 @@ clear, and watch it go. Plus a separate firing range for the weapons.
 
 **Pass:** you watch a recording and say "yes, that's the game". Then Vemork starts.
 
-**Status:** built, waiting for the user's verdict. See "Proof scene" ("PLAY: the whole raid") and "Firing range".
+**Status:** passed, 27 December 2026. Vemork can start. See "Proof scene" ("PLAY: the whole raid") and "Firing range".
 The proof scene runs at 60 per second at 1080p on the development PC, at 75-80% sharpness.
 Still missing: footsteps on hard floors, sounds of bullets hitting and of the sabotage work, and guards who shoot back.
 
