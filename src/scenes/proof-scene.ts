@@ -39,6 +39,7 @@ import { Gunfire } from '../game/gunfire/Gunfire';
 import { HitSounds } from '../game/gunfire/HitSounds';
 import { ReturnFire } from '../game/gunfire/ReturnFire';
 import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
+import { Falls, landingVolume } from '../game/player/Falls';
 import { Health } from '../game/player/Health';
 import { PlayerSteps } from '../game/player/steps';
 import { Raid, type RaidTask } from '../game/Raid';
@@ -182,14 +183,18 @@ export default defineScene({
     const hands = new HandsOn(arms, player, camera);
     let raid: Raid | undefined;
     const health = new Health();
+    const falls = new Falls(player.motor, health);
     const hurt = new HurtFlash(renderer.domElement);
+    const showWound = () => {
+      hurt.hit();
+      hurt.lasting = (health.wounds / health.most) * 0.6;
+    };
     const returnFire = new ReturnFire({
       guards, bullets, playSound: playGun, hits, ears: camera.position,
       onFired: () => (shotHeard = true),
       onHit: () => {
         health.hurt();
-        hurt.hit();
-        hurt.lasting = (health.wounds / health.most) * 0.6;
+        showWound();
         if (!hands.busy) player.turn(0.03 + Math.random() * 0.03, (Math.random() - 0.5) * 0.12);
         if (health.down) raid?.shot();
       },
@@ -285,6 +290,7 @@ export default defineScene({
       }
       if (game.outcome === 'caught') return `Caught${again}`;
       if (game.outcome === 'shot') return `They shot you${again}`;
+      if (game.outcome === 'fell') return `The fall killed you${again}`;
       if (game.outcome === 'blown up') return `Too close to the charge${again}`;
       const task = within();
       return task ? HINTS[task] : '';
@@ -294,7 +300,7 @@ export default defineScene({
     player.onStep = (kind) => {
       const { position, velocity } = player.motor;
       const speed = Math.hypot(velocity.x, velocity.z);
-      steps.play(surfaceAt(position.x, position.z), kind, player.stance, speed);
+      steps.play(surfaceAt(position.x, position.z), kind, player.stance, speed, kind === 'land' ? landingVolume(player.motor.fallen) : 1);
       if (underRoof(position.x, position.z) || player.stance === 'prone') return;
       left = !left;
       const heading = camera.rotation.y;
@@ -370,6 +376,10 @@ export default defineScene({
         const playing = raid?.outcome === 'playing';
         walk.frozen = hands.busy || (raid !== undefined && !playing);
         walk.update(delta);
+        if (playing && falls.update()) {
+          showWound();
+          if (health.down) raid?.fell();
+        }
         hands.update(delta);
         arms.shown = walk.active;
         if (walk.active) {

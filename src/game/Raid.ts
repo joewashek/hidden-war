@@ -6,7 +6,7 @@ const AFTER_BLAST = 5; // seconds to look at it before it counts as done
 
 /** The rules of a raid: force the door, place the charge, light the fuse, get clear. */
 export class Raid {
-  outcome: 'playing' | 'won' | 'caught' | 'shot' | 'blown up' = 'playing';
+  outcome: 'playing' | 'won' | 'caught' | 'shot' | 'fell' | 'blown up' = 'playing';
   /** Seconds since the start. */
   time = 0;
   readonly alarm: Alarm;
@@ -41,6 +41,11 @@ export class Raid {
   /** The player was hit once too often. */
   shot(): void {
     if (this.outcome === 'playing') this.outcome = 'shot';
+  }
+
+  /** The player fell to their death. */
+  fell(): void {
+    if (this.outcome === 'playing') this.outcome = 'fell';
   }
 
   update(delta: number, guards: readonly GuardView[]): void {

@@ -69,6 +69,9 @@ export type MotorState = 'grounded' | 'sliding' | 'airborne';
 const STEP = 1 / 120;
 const SLIDE_DRAG = 0.8;
 const AIR_CONTROL = 0.5;
+// How much of a slide counts as falling: nothing on the gentler slope, all of it on the steeper one, in degrees
+const SLIDE_FALL = { none: 50, all: 75 };
+const FALL_ENDS = 0.25; // seconds on firm ground, so that a small ledge on the way down doesn't make it two falls
 const STEEPEST_CONTACT = Math.tan((70 * Math.PI) / 180);
 
 /** Moves a character over ground. No camera, input or rendering in here. */
@@ -79,9 +82,15 @@ export class CharacterMotor {
   state: MotorState = 'grounded';
   /** Steepness underfoot in degrees. */
   slope = 0;
+  /**
+   * Metres dropped in the present fall, from its highest point. Sliding down a cliff face counts too, the more the
+   * steeper it is. Still there on landing, and back to 0 after a moment on firm ground.
+   */
+  fallen = 0;
 
   private readonly gradient = { x: 0, z: 0 };
   private contactSpeed = 0;
+  private firmFor = 0;
   private remainder = 0;
   private jumpHeld = false;
 
@@ -95,6 +104,7 @@ export class CharacterMotor {
     this.position.set(x, this.ground.heightAt(x, z), z);
     this.velocity.set(0, 0, 0);
     this.contactSpeed = 0;
+    this.fallen = 0;
     this.remainder = 0;
     this.state = 'grounded';
     this.readSlope();
@@ -107,7 +117,9 @@ export class CharacterMotor {
     this.remainder += delta;
     while (this.remainder >= STEP) {
       this.remainder -= STEP;
+      const { state, position: { y } } = this;
       this.step(input, jump);
+      this.measureFall(state, y - this.position.y);
       jump = false;
       this.jumpHeld = input.jump;
     }
@@ -124,6 +136,7 @@ export class CharacterMotor {
       else this.slide(input);
       if (jump && this.state === 'grounded' && input.stance === 'standing') {
         velocity.y = settings.jumpSpeed;
+        this.fallen = 0; // whoever can jump has caught themselves
         this.state = 'airborne';
       }
     } else {
@@ -163,6 +176,18 @@ export class CharacterMotor {
       this.readSlope();
       this.state = this.slope > settings.maxSlope ? 'sliding' : 'grounded';
     }
+  }
+
+  private measureFall(before: MotorState, drop: number): void {
+    if (before !== 'airborne' && this.state === 'grounded') {
+      this.firmFor += STEP;
+      if (this.firmFor >= FALL_ENDS) this.fallen = 0;
+      return;
+    }
+    this.firmFor = 0;
+    const inAir = before === 'airborne' || this.state === 'airborne';
+    const share = inAir ? 1 : Math.min(Math.max((this.slope - SLIDE_FALL.none) / (SLIDE_FALL.all - SLIDE_FALL.none), 0), 1);
+    this.fallen += Math.max(drop, 0) * share;
   }
 
   private walk({ move, sideways = 0, sprint, stance }: MotorInput): void {

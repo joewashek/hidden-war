@@ -25,10 +25,12 @@ import { loadHeightField } from '@lib/terrain/HeightField';
 import { tileFbm } from '@lib/textures/proceduralTexture';
 import { defineScene } from '@playground/defineScene';
 import { WalkMode } from '@playground/WalkMode';
+import { landingVolume } from '../game/player/Falls';
 import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
 import { PlayerSteps } from '../game/player/steps';
 import { NATURE_FILES } from './nature';
 import { snow as snowTexture } from './vemork-style/textures';
+import { FallRisk } from './viewer/FallRisk';
 
 // The real shape of the valley with trees on it. Which plants grow there is documented, but every single
 // tree, bush and rock stands where we put it, and how thick the woods were in 1943 is a guess.
@@ -211,7 +213,7 @@ export default defineScene({
     PlayerSteps.load(sounds).then((loaded) => (steps = loaded)).catch((error: unknown) => console.error(error));
     player.onStep = (kind) => {
       const { position, velocity } = player.motor;
-      steps?.play(river.isBare(position.x, position.z) ? 'wet' : 'snow', kind, player.stance, Math.hypot(velocity.x, velocity.z), stepSound.volume);
+      steps?.play(river.isBare(position.x, position.z) ? 'wet' : 'snow', kind, player.stance, Math.hypot(velocity.x, velocity.z), stepSound.volume * (kind === 'land' ? landingVolume(player.motor.fallen) : 1));
       if (player.stance === 'prone') press(trough, 0, 'right');
       else if (kind === 'land') {
         press(boots, -0.12, 'left');
@@ -224,8 +226,9 @@ export default defineScene({
     const walk = new WalkMode(ctx, player, () => {
       const { near, far } = planting.drawn;
       const bush = obstacles.slowdown(player.motor.position) < 1 ? ' · pushing through' : river.inWater(...player.motor.position.toArray()) ? ' · wading' : '';
-      return `${player.stance}${bush} · ${near} things in full shape, ${far} trees as pictures`;
+      return `${player.stance}${bush} · ${near} things in full shape, ${far} trees as pictures${risk.status}`;
     });
+    const risk = new FallRisk(renderer.domElement, player, walk);
     const ground = (x: number, z: number, above = 0) => new Vector3(x, field.heightAt(x, z) + above, z);
     const look = (at: Vector3, target: Vector3) => {
       walk.stop();
@@ -237,6 +240,7 @@ export default defineScene({
     };
     const walkFrom = (x: number, z: number, target: Vector3) => {
       walk.start(x, z, target);
+      risk.begin(() => walkFrom(x, z, target));
       terrain.update(camera.position, Infinity);
       cliffs.update(camera.position, Infinity);
     };
@@ -314,6 +318,7 @@ export default defineScene({
     return {
       update(delta) {
         walk.update(delta);
+        risk.update(delta);
         terrain.update(camera.position);
         cliffs.update(camera.position);
         river.update(delta, scene.background as Color);
@@ -348,6 +353,7 @@ export default defineScene({
         for (const sound of Object.values(water)) sound.dispose();
         sounds.dispose();
         walk.dispose();
+        risk.dispose();
         planting.dispose();
         overlay.dispose();
         terrain.dispose();

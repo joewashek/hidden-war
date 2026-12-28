@@ -15,6 +15,7 @@ export interface FirstPersonOptions extends MotorLimits {
 }
 
 const MAX_PITCH = (89 * Math.PI) / 180;
+const LANDING_DIP = { perMetre: 0.08, most: 0.7 }; // metres the view sinks for each metre fallen
 const KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyC', 'Space',
@@ -145,8 +146,11 @@ export class FirstPersonController {
     this.eyeHeight += (this.eyeHeights[this.stance] - this.eyeHeight) * ease(8);
     const speed = Math.hypot(motor.velocity.x, motor.velocity.z);
     const walking = motor.state === 'grounded' && speed > 0.2;
-    if (wasAirborne && motor.state !== 'airborne') this.onStep?.('land');
-    else if (walking && this.steps.advance(speed, delta)) this.onStep?.('step');
+    if (wasAirborne && motor.state !== 'airborne') {
+      // The knees give, and the view rises again by itself
+      this.eyeHeight = Math.max(this.eyeHeight - Math.min(motor.fallen * LANDING_DIP.perMetre, LANDING_DIP.most), 0.25);
+      this.onStep?.('land');
+    } else if (walking && this.steps.advance(speed, delta)) this.onStep?.('step');
     this.bobAmount += ((walking ? 1 : 0) - this.bobAmount) * ease(8);
     this.applyToCamera();
   }

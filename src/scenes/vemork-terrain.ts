@@ -7,6 +7,7 @@ import { ChunkedTerrain } from '@lib/terrain/ChunkedTerrain';
 import { loadHeightField } from '@lib/terrain/HeightField';
 import { defineScene } from '@playground/defineScene';
 import { WalkMode } from '@playground/WalkMode';
+import { FallRisk } from './viewer/FallRisk';
 
 // 1 unit = 1 m, +x is east, -z is north, y is metres above sea level.
 // The plant's published coordinates are at x = 0, z = 0. See docs/missions/vemork.md.
@@ -77,10 +78,12 @@ export default defineScene({
     const walk = new WalkMode(ctx, player, () => {
       const { state, slope, position } = player.motor;
       const above = Math.round(position.y - field.heightAt(0, 0));
-      return `${player.stance} · ${state} · slope ${slope.toFixed(0)}° · ${Math.abs(above)} m ${above < 0 ? 'below' : 'above'} the plant`;
+      return `${player.stance} · ${state} · slope ${slope.toFixed(0)}° · ${Math.abs(above)} m ${above < 0 ? 'below' : 'above'} the plant${risk.status}`;
     });
+    const risk = new FallRisk(renderer.domElement, player, walk);
     const walkFrom = (x: number, z: number, lookAt: Vector3) => {
       walk.start(x, z, lookAt);
+      risk.begin(() => walkFrom(x, z, lookAt));
       terrain.update(camera.position, Infinity);
     };
 
@@ -123,10 +126,12 @@ export default defineScene({
     return {
       update(delta) {
         walk.update(delta);
+        risk.update(delta);
         terrain.update(camera.position);
       },
       dispose() {
         walk.dispose();
+        risk.dispose();
         terrain.dispose();
       },
     };
