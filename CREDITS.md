@@ -34,6 +34,18 @@
   "Footstep_Water_03.wav" by LittleRobotSoundFactory, https://freesound.org/s/270429/
   Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ **This one must be credited where players can see
   it.** The game skips its quiet start and varies its pitch, loudness and tone.
+- `public/assets/sounds/sfx/step-concrete-*.ogg` (0 to 9)
+  `footstep00.ogg` to `footstep09.ogg` from "50 RPG sound effects" by Kenney (www.kenney.nl),
+  https://opengameart.org/content/50-rpg-sound-effects
+  Licence: CC0. Only renamed.
+- `public/assets/sounds/sfx/step-metal-*.ogg` (0 to 7)
+  The "metal" steps from "Footsteps on different surfaces", https://opengameart.org/content/footsteps-on-different-surfaces,
+  made from "fboots on aluminum ladder 01" by Eelke, https://freesound.org/people/Eelke/sounds/462598/
+  Licence: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ **This one must be credited where players can see
+  it.** Renamed, and the game varies their pitch, loudness and tone.
+- `public/assets/sounds/sfx/sfx100v2_footstep_wood_*.ogg` (01 to 04)
+  From "100 CC0 SFX #2", https://opengameart.org/content/100-cc0-sfx-2
+  Licence: CC0.
 - `public/assets/sounds/sfx/river-rapids.ogg`, from `art/sounds/437058__samuelgremaud__river-2.wav`
   "RIVER - 2" by SamuelGremaud, https://freesound.org/s/437058/
   Licence: CC0. Trimmed and converted by `tools/build-sounds.py`.

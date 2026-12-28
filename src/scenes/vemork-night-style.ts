@@ -245,7 +245,7 @@ export default defineScene({
     const sounds = new SoundPlayer(camera);
     const ownSteps = await PlayerSteps.load(sounds);
     player.onStep = (kind) => ownSteps.play('snow', kind, player.stance, presence.speed);
-    const guardSteps = { sounds, recordings: ownSteps.recordings.snow, listener: camera.position, silentBeyond: 25 };
+    const guardSteps = { sounds, sets: ownSteps.sets, listener: camera.position, silentBeyond: 25 };
     guard.hear(guardSteps);
 
     // Not waited for: the scene works without it.

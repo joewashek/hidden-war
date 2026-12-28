@@ -36,7 +36,7 @@ import { Guard } from '../game/Guard';
 import { Bullets } from '../game/gunfire/Bullets';
 import { Gunfire } from '../game/gunfire/Gunfire';
 import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
-import { PlayerSteps } from '../game/player/steps';
+import { PlayerSteps, type StepSurface } from '../game/player/steps';
 import { Raid, type RaidTask } from '../game/Raid';
 import { SoldierModel } from '../game/soldier/Soldier';
 import { NATURE_FILES } from './nature';
@@ -121,7 +121,9 @@ export default defineScene({
     const blocksLight = sightBlocker([...solid, ...guards.map(({ space }) => space)], field);
     const inRoom = () => INSIDE.containsPoint(camera.position);
     const underRoof = (x: number, z: number) => x > roof.min.x && x < roof.max.x && z > roof.min.z && z < roof.max.z;
-    const solidGround = { heightAt: (x: number, z: number) => (z < 0.1 && underRoof(x, z) ? 0.015 : field.heightAt(x, z)) };
+    const onFloor = (x: number, z: number) => z < 0.1 && underRoof(x, z);
+    const solidGround = { heightAt: (x: number, z: number) => (onFloor(x, z) ? 0.015 : field.heightAt(x, z)) };
+    const surfaceAt = (x: number, z: number): StepSurface => (onFloor(x, z) ? 'concrete' : 'snow');
     const walls = boxObstacles([...yard.obstacles, ...guards.map(({ space }) => space)]);
     const player = new FirstPersonController(camera, renderer.domElement, solidGround, {
       limit: 66, slowdown: plants.slowdown,
@@ -152,7 +154,7 @@ export default defineScene({
       })),
       sounds.load('assets/sounds/sfx/wind.ogg').then((recording) => new AmbientLoop(sounds, recording, { trimStart: 2, trimEnd: 2.5, blend: 4 })),
     ]);
-    const guardSteps = { sounds, recordings: steps.recordings.snow, listener: camera.position, silentBeyond: 25, volume: 1 };
+    const guardSteps = { sounds, sets: steps.sets, surfaceAt, listener: camera.position, silentBeyond: 25, volume: 1 };
     const heard = guards.map(() => ({ ...guardSteps }));
     guards.forEach((guard, i) => guard.hear(heard[i]!));
     const siren = new Siren(sounds);
@@ -269,10 +271,8 @@ export default defineScene({
     player.onStep = (kind) => {
       const { position, velocity } = player.motor;
       const speed = Math.hypot(velocity.x, velocity.z);
-      const indoors = underRoof(position.x, position.z);
-      // There are no recordings of steps on concrete yet
-      steps.play('snow', kind, player.stance, speed, indoors ? 0.35 : 1);
-      if (indoors || player.stance === 'prone') return;
+      steps.play(surfaceAt(position.x, position.z), kind, player.stance, speed);
+      if (underRoof(position.x, position.z) || player.stance === 'prone') return;
       left = !left;
       const heading = camera.rotation.y;
       const side = left ? -0.1 : 0.1;

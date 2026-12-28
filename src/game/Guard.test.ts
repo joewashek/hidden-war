@@ -4,7 +4,7 @@ import type { PlayOptions, SoundPlayer } from '@lib/audio/SoundPlayer';
 import { distanceGain } from '@lib/audio/distanceGain';
 import type { SentryTarget } from '@lib/stealth/Sentry';
 import { Guard } from './Guard';
-import { stepStyle } from './player/steps';
+import { stepStyle, type StepSet, type StepSets } from './player/steps';
 import { loadTestModel } from './soldier/loadTestModel';
 import type { SoldierModel } from './soldier/Soldier';
 
@@ -66,7 +66,9 @@ test('his steps are quieter than the player\'s own from a few metres away', () =
   const guard = make(0, 0, [{ x: 0, z: 0 }, { x: 0, z: 9 }]);
   const played: PlayOptions[] = [];
   const sounds = { play: (_: AudioBuffer, options: PlayOptions) => played.push(options) } as unknown as SoundPlayer;
-  guard.hear({ sounds, recordings: [{} as AudioBuffer], listener: new Vector3(5, 3, 0), silentBeyond: 25 });
+  const set = (volume: number): StepSet => ({ recordings: [{} as AudioBuffer], volume });
+  const sets: StepSets = { snow: set(1), wet: set(1), concrete: set(1), metal: set(1), wood: set(1) };
+  guard.hear({ sounds, sets, listener: new Vector3(5, 3, 0), silentBeyond: 25 });
   run(guard, 6);
   expect(played.length).toBeGreaterThan(3);
   const own = stepStyle('step', 'standing', 3).volume;
@@ -77,4 +79,17 @@ test('his steps are quieter than the player\'s own from a few metres away', () =
     expect(at(10)).toBeLessThan(own / 3);
     expect(at(10)).toBeGreaterThan(0);
   }
+});
+
+test('his steps sound like the floor he is on', () => {
+  const guard = make(0, 0, [{ x: 0, z: 0 }, { x: 0, z: 9 }]);
+  const played: unknown[] = [];
+  const sounds = { play: (recording: unknown) => played.push(recording) } as unknown as SoundPlayer;
+  const set = (name: string): StepSet => ({ recordings: [name as unknown as AudioBuffer], volume: 1 });
+  const sets: StepSets = { snow: set('snow'), wet: set('wet'), concrete: set('concrete'), metal: set('metal'), wood: set('wood') };
+  guard.hear({ sounds, sets, listener: new Vector3(5, 3, 0), silentBeyond: 25, surfaceAt: (_, z) => (z > 3 ? 'concrete' : 'snow') });
+  run(guard, 6);
+  expect(played[0]).toBe('snow');
+  expect(played.at(-1)).toBe('concrete');
+  expect(new Set(played).size).toBe(2);
 });

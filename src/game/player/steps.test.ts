@@ -23,4 +23,8 @@ test('every surface has its own recordings, and they exist', async () => {
   expect(new Set(played).size).toBeGreaterThan(1);
   steps.play('wet', 'step', 'standing', 3);
   expect(played.at(-1)).toContain('water');
+  for (const surface of ['concrete', 'metal', 'wood'] as const) {
+    steps.play(surface, 'step', 'standing', 3);
+    expect(played.at(-1)).toContain(surface);
+  }
 });

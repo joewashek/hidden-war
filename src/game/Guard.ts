@@ -1,5 +1,5 @@
 import { Group, Vector3, type Texture } from 'three';
-import { FootstepSound } from '@lib/audio/footstepSound';
+import type { FootstepSound } from '@lib/audio/footstepSound';
 import type { SoundPlayer } from '@lib/audio/SoundPlayer';
 import { Breath } from '@lib/effects/Breath';
 import type { NavPoint } from '@lib/navigation/NavGrid';
@@ -7,6 +7,7 @@ import type { BoxObstacle } from '@lib/player/boxObstacles';
 import type { Ground } from '@lib/player/CharacterMotor';
 import type { SightBlocker } from '@lib/stealth/lineOfSight';
 import { Sentry, type PatrolStop, type SentrySettings, type SentryTarget } from '@lib/stealth/Sentry';
+import { stepVariety, type StepSets, type StepSurface } from './player/steps';
 import type { Soldier, SoldierAction, SoldierModel } from './soldier/Soldier';
 import { HEIGHTS, type SoldierLook } from './soldier/SoldierLook';
 
@@ -26,7 +27,9 @@ export interface GuardOptions {
 
 export interface GuardFootsteps {
   sounds: SoundPlayer;
-  recordings: readonly AudioBuffer[];
+  sets: StepSets;
+  /** What he walks on there. Snow everywhere if left out. */
+  surfaceAt?(x: number, z: number): StepSurface;
   /** Position of the player's ears. */
   listener: Vector3;
   /** Metres beyond which his steps can't be heard. */
@@ -50,7 +53,7 @@ export class Guard extends Group {
   /** The space he takes up, to walk into or hide behind. Moves with him. */
   readonly space: BoxObstacle = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
 
-  private steps?: GuardFootsteps & { sound: FootstepSound };
+  private steps?: GuardFootsteps & { variety: Record<StepSurface, FootstepSound> };
   private readonly mouth = new Group();
   private readonly breath?: Breath;
   /** He has been shot. He lies there and senses nothing until `reset`. */
@@ -93,7 +96,7 @@ export class Guard extends Group {
 
   /** Lets him be heard, once the recordings are there. Changes to `footsteps` later still count. */
   hear(footsteps: GuardFootsteps): void {
-    this.steps = Object.assign(footsteps, { sound: new FootstepSound(footsteps.recordings.length) });
+    this.steps = Object.assign(footsteps, { variety: stepVariety(footsteps.sets) });
   }
 
   /** A bullet hits him. `push` is the way it flies. */
@@ -149,13 +152,15 @@ export class Guard extends Group {
 
   private playStep(): void {
     if (!this.steps) return;
-    const { sounds, recordings, listener, silentBeyond, sound, volume = 1 } = this.steps;
-    const loud = volume * (this.sentry.speed > STEPS.runsFrom ? STEPS.running : STEPS.walking);
+    const { sounds, sets, listener, silentBeyond, variety, volume = 1 } = this.steps;
+    const surface = this.steps.surfaceAt?.(this.soldier.position.x, this.soldier.position.z) ?? 'snow';
+    const { recordings, volume: level, from } = sets[surface];
+    const loud = volume * level * (this.sentry.speed > STEPS.runsFrom ? STEPS.running : STEPS.walking);
     // Duller and quieter with a wall in between.
     const hidden = this.options.blocksSight(listener, this.sentry.eye);
-    const { recording, ...options } = sound.next({
+    const { recording, ...options } = variety[surface].next({
       volume: hidden ? loud * 0.5 : loud, rate: 0.93, lowpass: hidden ? 1200 : 9000,
     });
-    sounds.play(recordings[recording]!, { ...options, position: this.soldier.position, fullVolumeWithin: 2, silentBeyond });
+    sounds.play(recordings[recording]!, { ...options, from, position: this.soldier.position, fullVolumeWithin: 2, silentBeyond });
   }
 }

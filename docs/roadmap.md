@@ -78,6 +78,11 @@ cheekbones, jaw, nose, brow, three heights and three builds (`src/game/soldier/`
 Still to do: a simpler version for far away. His skin and cloth are
 painted in code, not from photos. The unit at Vemork is still unknown, so he is a standard
 army sentry.
+Second pass, 28 December 2026, waiting for your verdict: a helmet with the German outline
+(peak, step down in front of the ears, flared skirt, dark inside) in place of the round pot;
+shading painted into the face; folds, grain and wear on the coat; black boots; a bayonet on
+his belt (our guess); the rifle lies on his back instead of floating behind it. About 2,680
+triangles.
 
 ### 3. Soldier: animation
 - [x] Skeleton and skinning that hold up at shoulders, hips and under the coat.
@@ -96,6 +101,10 @@ built. See "Soldier line-up" and "Night stealth test". The rifle moves are
 approved: off his back, ready, running with it, aiming, firing and working the bolt.
 So are the falls. Everything on the list is built; fitting him to slopes, reloading and
 flinching wait for your verdict.
+Second pass, 28 December 2026, waiting for your verdict: standing, he shifts his weight
+from leg to leg, looks about and hunches against the cold; walking, his hips sway, his feet
+land nearer the middle and his arms hang looser; his shoulders slope; when suspicious or
+searching a hand goes to the sling of his rifle; he sets his feet apart to aim.
 
 ### 4. Weapon models
 Weapons fill the screen in first person, so they get more detail than other props: about
@@ -233,7 +242,8 @@ clear, and watch it go. Plus a separate firing range for the weapons.
 
 **Status:** passed, 27 December 2026. Vemork can start. See "Proof scene" ("PLAY: the whole raid") and "Firing range".
 The proof scene runs at 60 per second at 1080p on the development PC, at 75-80% sharpness.
-Still missing: footsteps on hard floors, sounds of bullets hitting and of the sabotage work, and guards who shoot back.
+Steps on concrete, metal and wood are in `src/game/player/steps.ts`; only concrete is used so far.
+Still missing: sounds of bullets hitting and of the sabotage work, and guards who shoot back.
 
 ---
 
