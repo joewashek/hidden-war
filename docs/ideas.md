@@ -41,6 +41,21 @@ The user wants the game to run on low-end PCs, to reach as many players as possi
   the sharpness to 70% at the least. Older built-in graphics are weaker, and nothing has been tried on them yet.
 - **To settle:** which older computer to test on, and what to lower next: fewer trees, shorter view, smaller shadows.
 
+### First release on itch.io
+Once Vemork is fun to play, put it on itch.io, free and in the browser, to see how people react. Call it the first
+mission, not a demo.
+- **Before the page goes up:** watch 5-10 people play it in silence. Decide what counts as a good reaction: finishing
+  the mission, asking for the next one, or sharing it unprompted, rather than kind comments.
+- **In the game:** count anonymously how many start, reach the plant and finish. At the end, ask "Which mission should
+  be next?", with a way to leave an email address.
+- **On the page:** what is documented, what is disputed and what we made up; how AI was used; and that plays are counted.
+- **Finding players:** WWII history forums, *Hidden & Dangerous* fans, stealth game communities and three.js developers.
+  Keep track of which group responds, as developers may praise the technology whether or not the game is fun.
+- **If it goes well:** a Steam page, linked from the browser version, and a paid pack of about 3-5 missions. Adverts on
+  game portals were discussed and seem a poor fit: they break the mood, and need far more plays than a niche game gets.
+- **To settle:** itch.io's current limits on the size and number of files, and its rules on counting plays. Also whether
+  mouse capture, fullscreen and sound work inside its page. A private upload of a test scene would answer the last.
+
 ## Suggested
 Came up along the way, not yet discussed properly.
 
