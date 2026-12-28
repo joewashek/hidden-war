@@ -23,6 +23,7 @@ import { lightLevel } from '@lib/stealth/lightLevel';
 import { sightBlocker } from '@lib/stealth/lineOfSight';
 import { PlayerPresence } from '@lib/stealth/PlayerPresence';
 import type { SentryTarget } from '@lib/stealth/Sentry';
+import { HurtFlash } from '@lib/ui/HurtFlash';
 import { defineScene } from '@playground/defineScene';
 import { WalkMode } from '@playground/WalkMode';
 import { Arms } from '../game/arms/Arms';
@@ -36,7 +37,9 @@ import { Guard } from '../game/Guard';
 import { Bullets } from '../game/gunfire/Bullets';
 import { Gunfire } from '../game/gunfire/Gunfire';
 import { HitSounds } from '../game/gunfire/HitSounds';
+import { ReturnFire } from '../game/gunfire/ReturnFire';
 import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
+import { Health } from '../game/player/Health';
 import { PlayerSteps } from '../game/player/steps';
 import { Raid, type RaidTask } from '../game/Raid';
 import { SoldierModel } from '../game/soldier/Soldier';
@@ -149,7 +152,7 @@ export default defineScene({
     // Sounds
     const sounds = new SoundPlayer(camera);
     const [playGun, hits, steps, feel, hiss, hum, howl] = await Promise.all([
-      loadWeaponSounds(sounds, GUNS, ['shove', 'placeCharge', 'lightFuse']), HitSounds.load(sounds), PlayerSteps.load(sounds), BlastFeel.load(camera, sounds, ['charge']), FuseSound.load(sounds),
+      loadWeaponSounds(sounds, [...GUNS, 'rifle'], ['shove', 'placeCharge', 'lightFuse']), HitSounds.load(sounds), PlayerSteps.load(sounds), BlastFeel.load(camera, sounds, ['charge']), FuseSound.load(sounds),
       sounds.load('assets/sounds/sfx/sfx100v2_loop_machine_01.ogg').then((recording) => new LineSound(sounds, recording, {
         points: [{ x: 2.6, y: 0.5, z: -5.4, share: 1 }], spacing: 100, blend: 0.1, fullVolumeWithin: 1.5, silentBeyond: 22,
       })),
@@ -168,7 +171,7 @@ export default defineScene({
     arms.onSound = (cue) => playGun(cue, 1);
     arms.onKick = (up, left) => { if (walk.active) player.turn(up, left); };
     arms.onCase = (thrown) => gunfire.eject(thrown);
-    const bullets = new Bullets({ gunfire, solid: yard.solid, men: guards, trunks: plants.all, ground: solidGround, groundIs: surfaceAt, sounds: hits });
+    const bullets = new Bullets({ gunfire, solid: yard.solid, men: guards, player: presence, trunks: plants.all, ground: solidGround, groundIs: surfaceAt, sounds: hits });
     let shotHeard = false;
     arms.onShot = (shot) => {
       shotHeard = true;
@@ -178,6 +181,19 @@ export default defineScene({
     // The raid
     const hands = new HandsOn(arms, player, camera);
     let raid: Raid | undefined;
+    const health = new Health();
+    const hurt = new HurtFlash(renderer.domElement);
+    const returnFire = new ReturnFire({
+      guards, bullets, playSound: playGun, hits, ears: camera.position,
+      onFired: () => (shotHeard = true),
+      onHit: () => {
+        health.hurt();
+        hurt.hit();
+        hurt.lasting = (health.wounds / health.most) * 0.6;
+        if (!hands.busy) player.turn(0.03 + Math.random() * 0.03, (Math.random() - 0.5) * 0.12);
+        if (health.down) raid?.shot();
+      },
+    });
     let openFor = -1; // seconds since the door gave way
     let shaken = -1;
     let restart = () => {};
@@ -192,6 +208,8 @@ export default defineScene({
       fuse.destroy(); // not there yet
       for (const thing of [...yard.cells, yard.window]) thing.mend();
       for (const guard of guards) guard.reset();
+      health.reset();
+      hurt.clear();
       explosions.wipe();
       gunfire.clearMarks();
     };
@@ -208,7 +226,10 @@ export default defineScene({
       raid?.blast(clear);
       // They come to look at the door
       const noise: SentryTarget = { position: new Vector3(DOOR.x, 0, 1.5), body: [new Vector3(DOOR.x, -50, 1.5)], stance: 'standing', speed: 0, noise: SHOT_HEARD, light: 0 };
-      for (const guard of standing()) guard.sentry.update(0.001, noise, () => true);
+      for (const guard of standing()) {
+        guard.sentry.update(0.001, noise, () => true);
+        guard.takeUpArms();
+      }
     };
     arms.onTask = (event, tool) => {
       if (event === 'hit') shaken = 0;
@@ -253,7 +274,7 @@ export default defineScene({
       const nearest = standing().sort((a, b) => b.sentry.awareness - a.sentry.awareness)[0];
       const filled = Math.round((nearest?.sentry.awareness ?? 0) * 10);
       const goal = raid.alarm.on ? 'ALARM' : raid.next ? GOALS[raid.next] : raid.blasted ? 'Listen' : `Get clear: ${Math.ceil(fuse.left)} s`;
-      return `${goal}\nNoticed ${'■'.repeat(filled)}${'□'.repeat(10 - filled)} · light on you ${Math.round(presence.light * 100)}% · ${player.stance} · ${arms.handling?.rounds ?? 0} rounds\n`
+      return `${goal}\nNoticed ${'■'.repeat(filled)}${'□'.repeat(10 - filled)} · light on you ${Math.round(presence.light * 100)}% · ${player.stance} · ${arms.handling?.rounds ?? 0} rounds${health.wounds ? ` · WOUNDED ${health.wounds} of ${health.most}` : ''}\n`
         + 'E work · Q crouch · C prone · left fire · right aim · R reload · F lower · 1 2 weapon';
     });
     const describe = (game: Raid): string => {
@@ -263,6 +284,7 @@ export default defineScene({
         return `The cells are wrecked, and you are clear.\n${Math.round(game.time)} seconds, ${times === 0 ? 'and nobody saw you' : 'but they saw you'}${again}`;
       }
       if (game.outcome === 'caught') return `Caught${again}`;
+      if (game.outcome === 'shot') return `They shot you${again}`;
       if (game.outcome === 'blown up') return `Too close to the charge${again}`;
       const task = within();
       return task ? HINTS[task] : '';
@@ -357,11 +379,13 @@ export default defineScene({
           middle.copy(presence.body[Math.floor(presence.body.length / 2)]!);
           presence.light = lightLevel(middle, yard.lights, blocksLight);
           if (hands.busy && arms.lunge > 0.1) presence.noise = Math.max(presence.noise, 6);
-          if (shotHeard) presence.noise = SHOT_HEARD;
+          if (shotHeard) Object.assign(presence, { noise: SHOT_HEARD, danger: true });
           shotHeard = false;
           if (inRoom()) presence.noise *= THROUGH_WALLS;
         }
         const over = raid !== undefined && !playing;
+        returnFire.active = playing;
+        hurt.update(delta);
         for (const guard of guards) guard.update(delta, walk.active ? presence : undefined, over && raid?.outcome !== 'won');
         if (raid) {
           raid.update(delta, standing().map(({ sentry }) => ({
@@ -370,6 +394,7 @@ export default defineScene({
           walk.message = describe(raid);
         }
         const alarm = raid?.alarm.on ?? false;
+        if (alarm) for (const guard of guards) guard.takeUpArms();
         if (alarm !== sirenOn) siren.on = sirenOn = alarm;
 
         // The door shakes at the first blow and bursts open at the second
@@ -416,6 +441,7 @@ export default defineScene({
         fuse.dispose();
         explosions.dispose();
         gunfire.dispose();
+        hurt.dispose();
         boots.dispose();
         sky.dispose();
         drift.dispose();

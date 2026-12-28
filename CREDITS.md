@@ -55,7 +55,7 @@
   - `qubodupImpact*`: "Impact" by qubodup, https://opengameart.org/content/impact
   - `kenney_*`: "50 RPG sound effects" by Kenney (www.kenney.nl), https://opengameart.org/content/50-rpg-sound-effects
   - The snow hits also use our steps in snow (above). The match and the ricochets are made by code, without a recording.
-- `public/assets/sounds/sfx/bullet-past.ogg` (not used yet, for guards who shoot back)
+- `public/assets/sounds/sfx/bullet-past.ogg` (guards' bullets that just miss)
   `whizz.ogg` from "Red Eclipse sounds", https://opengameart.org/content/red-eclipse-sounds
   Licence: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/ **This one must be credited where players can
   see it**, and a changed copy must keep this licence. Only renamed.

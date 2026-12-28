@@ -10,6 +10,8 @@ export interface SentryTarget {
   stance: Stance;
   speed: number;
   noise: number;
+  /** The noise is a shot or a blast, not just a footstep. */
+  danger?: boolean;
   light: number;
 }
 
@@ -100,6 +102,8 @@ export class Sentry {
   speed = 0;
   /** Position of the eyes. */
   readonly eye: Vector3;
+  /** On: he stands and faces the intruder instead of running up to them, such as to shoot. */
+  holding = false;
   /** Off: he stays at, or goes back to, his post. */
   patrolling = true;
 
@@ -248,7 +252,7 @@ export class Sentry {
     const { eye, attention, settings } = this;
     const alert = this.state === 'alert';
     let there = false;
-    if (alert || this.interestedFor > LOOK_FIRST) {
+    if (!this.holding && (alert || this.interestedFor > LOOK_FIRST)) {
       const near = this.sees && target ? ARMS_LENGTH : 0;
       there = this.walkTo(attention, alert ? settings.chaseSpeed : settings.investigateSpeed, near, delta);
       if (there) this.checked = true;

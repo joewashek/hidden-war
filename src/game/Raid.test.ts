@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import type { GuardView } from './Alarm';
+import { Health } from './player/Health';
 import { Raid } from './Raid';
 
 const DT = 1 / 60;
@@ -45,4 +46,20 @@ test('one certain guard is enough for the alarm, and it only ends once all are c
   run(raid, 6.1, calm, calm);
   expect(raid.alarm.on).toBe(false);
   expect(raid.alarm.times).toBe(1);
+});
+
+test('the third wound ends the raid, but not one that is over', () => {
+  const health = new Health();
+  const raid = new Raid();
+  for (const left of [true, true, false]) {
+    health.hurt();
+    expect(health.down).toBe(!left);
+  }
+  raid.shot();
+  expect(raid.outcome).toBe('shot');
+  const won = new Raid();
+  won.blast(true);
+  run(won, 6, calm);
+  won.shot();
+  expect(won.outcome).toBe('won');
 });

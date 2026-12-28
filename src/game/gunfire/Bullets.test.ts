@@ -1,5 +1,6 @@
 import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import type { PlayerPresence } from '@lib/stealth/PlayerPresence';
 import type { Guard } from '../Guard';
 import { WEAPONS } from '../arms/weapons';
 import { Bullets, type BulletsOptions } from './Bullets';
@@ -20,7 +21,7 @@ function setUp(options: Partial<BulletsOptions> = {}) {
   const gunfire = new Gunfire({ ground });
   const hit = vi.spyOn(gunfire, 'hit');
   const bullets = new Bullets({ gunfire, solid: new Map(), ground, ...options });
-  const fire = (direction = AHEAD) => bullets.fire({ from: new Vector3(0, 1.4, 0), direction, muzzle: new Vector3(0, 1.3, -0.5), weapon: WEAPONS.rifle! });
+  const fire = (direction = AHEAD, by?: Guard) => bullets.fire({ from: new Vector3(0, 1.4, 0), direction, muzzle: new Vector3(0, 1.3, -0.5), weapon: WEAPONS.rifle! }, by);
   return { fire, hit };
 }
 
@@ -41,6 +42,20 @@ describe('Bullets', () => {
 
     const hidden = setUp({ men: [man(-8)], solid: new Map<Object3D, Surface>([[wall(-5), 'concrete']]) });
     expect(hidden.fire()).toMatchObject({ what: 'concrete' });
+  });
+
+  it('from a guard hit the player and not his comrades, unless there is cover or the player ducks', () => {
+    const player = { position: new Vector3(0, 0, -10), body: [new Vector3(0, 0.3, -10), new Vector3(0, 1.65, -10)] } as PlayerPresence;
+    const [shooter, comrade] = [man(4), man(-5)];
+    const { fire } = setUp({ men: [shooter, comrade], player });
+    expect(fire(AHEAD, shooter)).toMatchObject({ player: true, distance: expect.closeTo(9.77, 2) });
+    expect(comrade.down).toBe(false);
+    expect(fire()?.man).toBe(comrade); // the player's own bullets do hit men, and never the player
+
+    const solid = new Map<Object3D, Surface>([[wall(-7), 'concrete']]);
+    expect(setUp({ player, solid }).fire(AHEAD, shooter)).toMatchObject({ what: 'concrete' });
+    const low = { position: player.position, body: [new Vector3(0, 0.6, -10), new Vector3(0, 1, -10)] } as PlayerPresence;
+    expect(setUp({ player: low }).fire(AHEAD, shooter)).toBeUndefined();
   });
 
   it('are heard where they strike, whatever that is', () => {

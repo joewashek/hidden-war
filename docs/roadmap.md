@@ -245,7 +245,9 @@ The proof scene runs at 60 per second at 1080p on the development PC, at 75-80% 
 Steps on concrete, metal and wood are in `src/game/player/steps.ts`; only concrete is used so far.
 Bullets are heard where they hit (`src/game/gunfire/HitSounds.ts`), and so is the sabotage work (`tasks.ts`).
 Now and then one whines away from metal or concrete.
-Still missing: guards who shoot back.
+Guards who are certain of the player stop and shoot back (`src/game/gunfire/Marksman.ts` for their aim, `ReturnFire.ts`
+for the rest). The third wound ends the raid. A shot or the siren makes every guard who hears it take his rifle
+in his hands, so he fires sooner; footsteps don't. In "Firing range", tick "The men shoot back".
 
 ---
 

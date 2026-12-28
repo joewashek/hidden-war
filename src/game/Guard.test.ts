@@ -93,3 +93,80 @@ test('his steps sound like the floor he is on', () => {
   expect(played.at(-1)).toBe('concrete');
   expect(new Set(played).size).toBe(2);
 });
+
+test('once certain he stands and shoots, works his bolt and reloads; without a rifle to fire he gives chase', () => {
+  const armed = make(0, 0);
+  const shots: { at: number; z: number }[] = [];
+  let time = 0;
+  armed.fire = { clear: () => true, shoot: ({ from }) => shots.push({ at: time, z: from.z }) };
+  const intruder = someone(0, 12);
+  for (; time < 30; time += 1 / 30) armed.update(1 / 30, intruder);
+  expect(shots.length).toBeGreaterThan(6);
+  expect(shots[0]!.at).toBeGreaterThan(3); // time to get into cover
+  for (let i = 1; i < shots.length; i++) expect(shots[i]!.at - shots[i - 1]!.at).toBeGreaterThan(i % 5 ? 1.7 : 4);
+  expect(shots.at(-1)!.z).toBeLessThan(3);
+
+  const unarmed = make(0, 0);
+  run(unarmed, 8, intruder);
+  expect(unarmed.soldier.position.z).toBeGreaterThan(9);
+});
+
+test('he holds his fire while a comrade is in the way, and when he cannot see the player', () => {
+  const guard = make(0, 0);
+  let shots = 0;
+  let clear = false;
+  guard.fire = { clear: () => clear, shoot: () => shots++ };
+  run(guard, 10, someone(0, 12));
+  expect(shots).toBe(0);
+  clear = true;
+  run(guard, 10, someone(0, 80));
+  expect(shots).toBe(0);
+  // Meanwhile he went to where he last saw the player
+  run(guard, 10, someone(0, guard.soldier.position.z + 12));
+  expect(shots).toBeGreaterThan(0);
+});
+
+/** Seconds from when he can see the player until his first shot, after `before` has prepared him. */
+function timeToShoot(before: (guard: Guard) => void): number {
+  const guard = make(0, 0);
+  let shots = 0;
+  guard.fire = { clear: () => true, shoot: () => shots++ };
+  before(guard);
+  let time = 0;
+  for (; shots === 0 && time < 20; time += 1 / 30) guard.update(1 / 30, someone(0, guard.soldier.position.z + 12));
+  return time;
+}
+const noise = (danger: boolean): SentryTarget => ({ ...someone(0, 12), body: [], noise: 90, danger });
+const strapped = (guard: Guard) => guard.getObjectByName('rifle-strap')!.visible;
+
+test('a shot or the alarm makes him take up his rifle, so he fires sooner; a footstep does not', () => {
+  const footstep = timeToShoot((guard) => {
+    guard.update(1 / 30, noise(false));
+    run(guard, 1.8);
+    expect(guard.sentry.state).toBe('suspicious');
+    expect(strapped(guard)).toBe(true);
+  });
+  const shot = timeToShoot((guard) => {
+    guard.update(1 / 30, noise(true));
+    run(guard, 1.8);
+    expect(guard.sentry.state).toBe('suspicious');
+    expect(strapped(guard)).toBe(false);
+  });
+  const alarm = timeToShoot((guard) => {
+    guard.takeUpArms();
+    run(guard, 1.8);
+    expect(guard.sentry.state).toBe('calm');
+    expect(strapped(guard)).toBe(false);
+  });
+  expect(shot).toBeLessThan(footstep - 2);
+  expect(alarm).toBeLessThan(footstep - 1);
+});
+
+test('he slings his rifle again some time after everything is calm', () => {
+  const guard = make(0, 0);
+  guard.takeUpArms();
+  run(guard, 15);
+  expect(strapped(guard)).toBe(false);
+  run(guard, 8);
+  expect(strapped(guard)).toBe(true);
+});

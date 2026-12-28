@@ -7,6 +7,9 @@ import type { BoxObstacle } from '@lib/player/boxObstacles';
 import type { Ground } from '@lib/player/CharacterMotor';
 import type { SightBlocker } from '@lib/stealth/lineOfSight';
 import { Sentry, type PatrolStop, type SentrySettings, type SentryTarget } from '@lib/stealth/Sentry';
+import type { Shot } from './arms/Arms';
+import { WEAPONS } from './arms/weapons';
+import { Marksman } from './gunfire/Marksman';
 import { stepVariety, type StepSets, type StepSurface } from './player/steps';
 import type { Soldier, SoldierAction, SoldierModel } from './soldier/Soldier';
 import { HEIGHTS, type SoldierLook } from './soldier/SoldierLook';
@@ -38,12 +41,21 @@ export interface GuardFootsteps {
   volume?: number;
 }
 
+/** What he needs to shoot. ReturnFire provides it. */
+export interface GuardFire {
+  /** Whether he may fire along this line now. */
+  clear(from: Vector3, to: Vector3): boolean;
+  shoot(shot: Shot): void;
+}
+
 /** How loud his steps are within 2 m. On the same scale as the player's own (`stepStyle`), and only a little louder. */
 const STEPS = { walking: 0.15, running: 0.3, runsFrom: 2.5 };
 const EYES = 1.65; // metres up, on a man of normal height
 const HALF_WIDTH = 0.18;
 const TALL = 1.75;
 const POINTING = 1.2; // seconds he points and shouts before going for his rifle
+const STAYS_READY = 20; // seconds he keeps his rifle in his hands once he is calm again
+const ON_TARGET = 0.15; // radians he may still be turned away from what he shoots at
 const UP = new Vector3(0, 1, 0);
 
 /** A guard: what he senses, how he moves, and what you see and hear of him. Add it to the scene itself. */
@@ -53,6 +65,9 @@ export class Guard extends Group {
   /** The space he takes up, to walk into or hide behind. Moves with him. */
   readonly space: BoxObstacle = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
 
+  /** Without this he only gives chase. */
+  fire?: GuardFire;
+  private readonly marksman = new Marksman();
   private steps?: GuardFootsteps & { variety: Record<StepSurface, FootstepSound> };
   private readonly mouth = new Group();
   private readonly breath?: Breath;
@@ -60,6 +75,8 @@ export class Guard extends Group {
   down = false;
   /** Seconds since he raised the alarm, while it still worries him. */
   private alarmed = 0;
+  /** Seconds he still keeps his rifle in his hands. 0 is on his back. */
+  private armed = 0;
 
   constructor(model: SoldierModel, private readonly options: GuardOptions) {
     super();
@@ -85,18 +102,29 @@ export class Guard extends Group {
       soldier.update(delta);
       return;
     }
+    const distance = target ? Math.hypot(target.position.x - sentry.eye.x, target.position.z - sentry.eye.z) : Infinity;
+    sentry.holding = this.fire !== undefined && sentry.state === 'alert' && sentry.sees && this.marksman.inRange(distance);
     if (!frozen) sentry.update(delta, target, this.options.blocksSight);
     this.place();
     const speed = frozen ? 0 : sentry.speed;
     if (sentry.state === 'alert') this.alarmed += delta;
     else if (sentry.state !== 'searching') this.alarmed = 0;
+    const danger = !frozen && sentry.hears && target?.danger === true;
+    if (danger || this.alarmed >= POINTING || (this.armed > 0 && sentry.state !== 'calm')) this.takeUpArms();
+    else if (!frozen) this.armed = Math.max(this.armed - delta, 0);
     soldier.update(delta, { speed, mood: sentry.state, headYaw: sentry.headYaw, rifle: this.rifle(frozen) });
+    if (target && !frozen) this.shootAt(delta, target);
     this.breathe(delta, speed);
   }
 
   /** Lets him be heard, once the recordings are there. Changes to `footsteps` later still count. */
   hear(footsteps: GuardFootsteps): void {
     this.steps = Object.assign(footsteps, { variety: stepVariety(footsteps.sets) });
+  }
+
+  /** Something is wrong, such as the alarm: he takes his rifle in his hands, and will aim at once when he sees someone. */
+  takeUpArms(): void {
+    if (!this.down) this.armed = STAYS_READY;
   }
 
   /** A bullet hits him. `push` is the way it flies. */
@@ -111,8 +139,9 @@ export class Guard extends Group {
 
   /** Back to his post, knowing nothing. */
   reset(): void {
-    this.alarmed = 0;
+    this.alarmed = this.armed = 0;
     this.down = false;
+    this.marksman.reset();
     if (this.breath) this.breath.visible = true;
     this.sentry.reset();
     this.soldier.reset();
@@ -125,9 +154,29 @@ export class Guard extends Group {
     this.removeFromParent();
   }
 
-  /** He points and shouts first, then goes for his rifle, and keeps it out while he searches. */
+  private shootAt(delta: number, target: SentryTarget): void {
+    const { sentry, soldier, marksman, fire } = this;
+    if (!fire) return;
+    if (marksman.rounds === 0) {
+      if (soldier.reload()) marksman.reload();
+      return;
+    }
+    const { eye } = sentry;
+    const off = Math.atan2(target.position.x - eye.x, target.position.z - eye.z) - sentry.bodyYaw;
+    const steady = sentry.holding && sentry.sees && soldier.canFire && Math.cos(off) > Math.cos(ON_TARGET);
+    if (!marksman.update(delta, steady)) return;
+    // At the middle of what he can see
+    const seen = target.body.filter((point) => !this.options.blocksSight(eye, point));
+    const at = seen[Math.floor(seen.length / 2)];
+    if (!at || !fire.clear(eye, at) || !soldier.fire()) return;
+    const direction = marksman.aim(eye, at, target);
+    marksman.fired();
+    fire.shoot({ from: eye.clone(), direction, muzzle: soldier.muzzle(), weapon: WEAPONS.rifle! });
+  }
+
+  /** Taken by surprise he points and shouts first, then goes for his rifle. */
   private rifle(frozen: boolean): SoldierAction['rifle'] {
-    if (this.alarmed < POINTING) return 'slung';
+    if (this.armed === 0) return 'slung';
     return this.sentry.state === 'alert' && !frozen ? 'aim' : 'ready';
   }
 

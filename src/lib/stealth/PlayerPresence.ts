@@ -31,6 +31,8 @@ export class PlayerPresence {
   speed = 0;
   /** Metres at which the player can be heard right now. */
   noise = 0;
+  /** The noise is a shot. Set by the scene after each `update`, which clears it. */
+  danger = false;
   /** 0 to 1, set by the scene. */
   light = 1;
 
@@ -42,6 +44,7 @@ export class PlayerPresence {
   update(delta: number, motor: CharacterMotor, stance: Stance): void {
     this.position.copy(motor.position);
     this.stance = stance;
+    this.danger = false;
     this.speed = Math.hypot(motor.velocity.x, motor.velocity.z);
     this.body.length = 0;
     for (const height of BODY[stance]) this.body.push(motor.position.clone().setY(motor.position.y + height));

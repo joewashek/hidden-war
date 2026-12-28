@@ -1,5 +1,6 @@
 import { InstancedMesh, Matrix4, Raycaster, Ray, Box3, Vector3, type Intersection, type Object3D } from 'three';
 import type { Ground } from '@lib/player/CharacterMotor';
+import type { PlayerPresence } from '@lib/stealth/PlayerPresence';
 import type { RoundObstacle } from '@lib/player/roundObstacles';
 import type { Shot } from '../arms/Arms';
 import type { Guard } from '../Guard';
@@ -10,12 +11,15 @@ import type { Surface } from './surfaces';
 const REACH = 200; // metres
 const STEP = 0.25; // metres between looks at the ground
 const BODY = { spare: 0.05, tall: 1.8 };
+const PLAYER = { halfWidth: 0.23, aboveHighest: 0.1 };
 
 export interface BulletsOptions {
   gunfire: Gunfire;
   /** What bullets hit, with what it is made of. Copies drawn together count too. */
   solid: ReadonlyMap<Object3D, Surface>;
   men?: readonly Guard[];
+  /** Whom the guards shoot at. */
+  player?: PlayerPresence;
   /** Trees and posts, as wood. Those that people can walk through are left out. */
   trunks?: readonly RoundObstacle[];
   ground?: Ground;
@@ -30,6 +34,8 @@ export interface BulletHit {
   point: Vector3;
   distance: number;
   man?: Guard;
+  /** It hit the player. */
+  player?: boolean;
 }
 
 /** Where bullets go: whatever stands first in their way is marked, and a man falls. The same for every weapon. */
@@ -43,9 +49,9 @@ export class Bullets {
     this.trunks = (options.trunks ?? []).filter(({ slowsTo }) => slowsTo === undefined);
   }
 
-  /** Returns what it hit, if anything. */
-  fire({ from, direction, muzzle, weapon }: Shot): BulletHit | undefined {
-    const { gunfire, sounds, solid, men = [], groundIs = () => 'snow' } = this.options;
+  /** Returns what it hit, if anything. `by` is the guard who fired; his bullets hit the player, and never his comrades. */
+  fire({ from, direction, muzzle, weapon }: Shot, by?: Guard): BulletHit | undefined {
+    const { gunfire, sounds, player, solid, men = [], groundIs = () => 'snow' } = this.options;
     gunfire.shoot(muzzle, direction, weapon.look);
     this.ray.set(from, direction);
     this.ray.far = REACH;
@@ -70,7 +76,7 @@ export class Bullets {
     const body = new Box3();
     const at = new Vector3();
     let struck: Guard | undefined;
-    for (const man of men) {
+    for (const man of by ? [] : men) {
       if (man.down) continue;
       const { minX, maxX, minZ, maxZ } = man.space;
       const feet = man.soldier.position.y;
@@ -80,15 +86,29 @@ export class Bullets {
       distance = at.distanceTo(from);
       struck = man;
     }
+    let playerHit = false;
+    if (by && player && player.body.length > 0) {
+      const { x, y, z } = player.position;
+      const top = Math.max(...player.body.map((part) => part.y)) + PLAYER.aboveHighest;
+      body.min.set(x - PLAYER.halfWidth, y, z - PLAYER.halfWidth);
+      body.max.set(x + PLAYER.halfWidth, top, z + PLAYER.halfWidth);
+      playerHit = ray.intersectBox(body, at) !== null && at.distanceTo(from) < distance;
+      if (playerHit) distance = at.distanceTo(from);
+    }
     if (distance > REACH) return undefined;
     const point = from.clone().addScaledVector(direction, distance);
+    const heardFrom = by && player ? point.distanceTo(player.position) : distance;
+    if (playerHit) {
+      sounds?.play('man', point, 0);
+      return { what: 'man', player: true, point, distance };
+    }
     if (struck) {
       struck.shot(direction);
       sounds?.play('man', point, distance);
       return { what: 'man', man: struck, point, distance };
     }
     gunfire.hit(what, point, normal, direction);
-    sounds?.play(what, point, distance);
+    sounds?.play(what, point, heardFrom);
     return { what, point, distance };
   }
 

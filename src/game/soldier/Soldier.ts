@@ -23,6 +23,7 @@ const FORWARD = new Vector3(0, 0, 1);
 const BACK = new Vector3(-0.02, 1.22, -0.17);
 /** Where the slung rifle rests on his shoulder and on his hip, seen from its grip. */
 const UPPER_REST = new Vector3(0, 0, 0.45);
+const MUZZLE = new Vector3(0, 0.052, 0.81);
 const LOWER_REST = new Vector3(0, 0, -0.1);
 /** How far into taking the rifle off his back it leaves the strap: 0 to 1. */
 const OFF_BACK = 0.3;
@@ -239,6 +240,12 @@ export class Soldier extends Group {
     this.mixer.update(delta);
   }
 
+  /** Where a bullet leaves his rifle, in the world. */
+  muzzle(): Vector3 {
+    this.rifle.updateWorldMatrix(true, false);
+    return this.rifle.localToWorld(MUZZLE.clone());
+  }
+
   /** Fires, then works the bolt. Only does something while he is aiming and not still busy. */
   fire(): boolean {
     if (!this.canFire) return false;
@@ -361,7 +368,8 @@ export class Soldier extends Group {
 
   private canReload = false;
 
-  private canFire = false;
+  /** His rifle is at his shoulder, loaded and ready. */
+  canFire = false;
 
   private handleRifle(delta: number, wanted: SoldierAction['rifle']): Hold {
     const length = (name: Move) => this.moves.get(name)!.getClip().duration;

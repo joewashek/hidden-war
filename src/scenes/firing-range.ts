@@ -12,9 +12,13 @@ import { boxObstacles } from '@lib/player/boxObstacles';
 import { FirstPersonController } from '@lib/player/FirstPersonController';
 import { RoundObstacles } from '@lib/player/roundObstacles';
 import { steadySun } from '@lib/render/steadySun';
+import { sightBlocker, type SightBlocker } from '@lib/stealth/lineOfSight';
+import { PlayerPresence } from '@lib/stealth/PlayerPresence';
+import { DEFAULT_SENTRY_SETTINGS } from '@lib/stealth/Sentry';
 import { ChunkedTerrain } from '@lib/terrain/ChunkedTerrain';
 import { HeightField } from '@lib/terrain/HeightField';
 import { tileFbm } from '@lib/textures/proceduralTexture';
+import { HurtFlash } from '@lib/ui/HurtFlash';
 import { defineScene } from '@playground/defineScene';
 import { WalkMode } from '@playground/WalkMode';
 import { Arms } from '../game/arms/Arms';
@@ -23,6 +27,7 @@ import { Guard, type GuardOptions } from '../game/Guard';
 import { Bullets, type BulletHit } from '../game/gunfire/Bullets';
 import { Gunfire } from '../game/gunfire/Gunfire';
 import { HitSounds } from '../game/gunfire/HitSounds';
+import { ReturnFire } from '../game/gunfire/ReturnFire';
 import type { Surface } from '../game/gunfire/surfaces';
 import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
 import { Finishes } from '../game/places/textures';
@@ -31,12 +36,14 @@ import { SoldierModel } from '../game/soldier/Soldier';
 import { NATURE_FILES } from './nature';
 import { WEAPON_HELP, weaponControls } from './viewer/weaponControls';
 
-// Every weapon against men and things at real distances, in daylight. The men notice nothing and get up again.
+// Every weapon against men and things at real distances, in daylight. The men get up again, and notice nothing
+// unless they are set to shoot back; the player can't die here.
 // The player stands at the middle and shoots along -z. The place is made up.
 const GUNS = ['thompson', 'colt', 'rifle'];
 const SKY = 0xa9b6c4;
 const HALF = 100; // metres
 const LYING = 4; // seconds
+const SHOT_HEARD = 90; // metres
 const SHADOWS = 38;
 const SPAWN = { x: 0, z: 1 };
 const WALL = { x: -4.6, z: -12, width: 3, height: 2.2, depth: 0.4 };
@@ -111,7 +118,9 @@ export default defineScene({
     scene.add(wall, terrain, planting, ambient, sun, sun.target, sky, arms);
 
     // The men
-    const shared: Omit<GuardOptions, 'post'> = { ground: field, blocksSight: () => false, findPath: (_from, to) => [to] };
+    let blocksSight: SightBlocker = () => false;
+    const senses = { ...DEFAULT_SENTRY_SETTINGS, litRange: 90 };
+    const shared: Omit<GuardOptions, 'post'> = { ground: field, senses, blocksSight: (from, to) => blocksSight(from, to), findPath: (_from, to) => [to] };
     const men = MEN.map((spot, i) => new Guard(soldiers, {
       ...shared, post: { x: spot.x, z: spot.z, yaw: i % 2 ? 1.2 : 0.1 }, look: i % 2 ? { height: 'taller', build: 'heavy' } : {},
       patrol: 'to' in spot ? [{ x: spot.x, z: spot.z, yaw: 1.2, wait: 1.5 }, { x: spot.to, z: spot.z, yaw: -1.2, wait: 1.5 }] : undefined,
@@ -123,10 +132,24 @@ export default defineScene({
     const gunfire = new Gunfire({ ground: field, isSoft: () => true });
     scene.add(gunfire);
     const trunks = new RoundObstacles(plantObstacles(spots, models, field, plantRule, BUSH_SPEED));
-    const bullets = new Bullets({ gunfire, solid, men, trunks: trunks.all, ground: field, sounds: hits });
-    const count = { shots: 0, men: 0 };
+    const presence = new PlayerPresence();
+    const bullets = new Bullets({ gunfire, solid, men, player: presence, trunks: trunks.all, ground: field, sounds: hits });
+    const count = { shots: 0, men: 0, taken: 0 };
+    const settings = { shootBack: false };
+    const hurt = new HurtFlash(renderer.domElement);
+    let shotHeard = false;
+    new ReturnFire({
+      guards: men, bullets, playSound: playGun, hits, ears: camera.position,
+      onFired: () => (shotHeard = true),
+      onHit: () => {
+        count.taken++;
+        hurt.hit();
+        player.turn(0.03 + Math.random() * 0.03, (Math.random() - 0.5) * 0.12);
+      },
+    });
     let last: BulletHit | undefined;
     arms.onShot = (shot) => {
+      shotHeard = true;
       last = bullets.fire(shot);
       count.shots++;
       if (last?.man) count.men++;
@@ -138,12 +161,13 @@ export default defineScene({
     arms.wear('gloves', 'gloves-wool');
     arms.hold(GUNS[0]);
 
-    const blocks = boxObstacles([
+    const things = [
       { minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 },
       ...crates.map((spot) => ({ minX: spot.x - 0.42, maxX: spot.x + 0.42, minZ: spot.z - 0.42, maxZ: spot.z + 0.42, maxY: spot.y + 0.54 })),
       ...drums.map((spot) => ({ minX: spot.x - 0.25, maxX: spot.x + 0.25, minZ: spot.z - 0.25, maxZ: spot.z + 0.25, maxY: spot.y + 0.9 })),
-      ...men.map(({ space }) => space),
-    ]);
+    ];
+    blocksSight = sightBlocker(things, field);
+    const blocks = boxObstacles([...things, ...men.map(({ space }) => space)]);
     const player = new FirstPersonController(camera, renderer.domElement, field, {
       limit: 80, slowdown: trunks.slowdown,
       obstacles: (position, radius) => {
@@ -154,7 +178,7 @@ export default defineScene({
     player.onStep = (kind) => steps.play('snow', kind, player.stance, Math.hypot(player.motor.velocity.x, player.motor.velocity.z));
     const walk = new WalkMode(ctx, player, () => {
       const hit = last ? `${last.what} at ${Math.round(last.distance)} m` : 'nothing yet';
-      return `${arms.handling?.rounds ?? 0} rounds · ${count.men} hits on men from ${count.shots} shots · last hit: ${hit}\n${WEAPON_HELP} · Q crouch · C prone`;
+      return `${arms.handling?.rounds ?? 0} rounds · ${count.men} hits on men from ${count.shots} shots · last hit: ${hit}${settings.shootBack ? ` · you were hit ${count.taken} times` : ''}\n${WEAPON_HELP} · Q crouch · C prone`;
     });
     const choose = (gun: string) => arms.take(gun);
     const { wishes, dispose: stopListening } = weaponControls(player, arms, GUNS, choose);
@@ -162,7 +186,7 @@ export default defineScene({
     const reset = () => {
       gunfire.clearMarks();
       for (const man of men) man.reset();
-      Object.assign(count, { shots: 0, men: 0 });
+      Object.assign(count, { shots: 0, men: 0, taken: 0 });
       last = undefined;
     };
     for (const gun of GUNS) {
@@ -174,6 +198,7 @@ export default defineScene({
       controls.target.set(0.5, 1.2, -12);
       controls.update();
     };
+    gui.add(settings, 'shootBack').name('The men shoot back').onChange(reset);
     gui.add({ look }, 'look').name('View: the range');
     gui.add({ reset }, 'reset').name('Clear the marks');
     gui.add(sounds, 'volume', 0, 2);
@@ -188,10 +213,14 @@ export default defineScene({
         walk.update(delta);
         arms.shown = walk.active;
         if (walk.active) arms.update(delta, camera, wishes, player.stride);
+        presence.update(delta, player.motor, player.stance);
+        if (shotHeard) Object.assign(presence, { noise: SHOT_HEARD, danger: true });
+        shotHeard = false;
+        hurt.update(delta);
         men.forEach((man, i) => {
           lain[i] = man.down ? lain[i]! + delta : 0;
           if (lain[i]! > LYING) man.reset();
-          man.update(delta);
+          man.update(delta, settings.shootBack && walk.active ? presence : undefined);
         });
         gunfire.update(delta, wind);
         sky.update(delta, wind);
@@ -206,6 +235,7 @@ export default defineScene({
         howl.dispose();
         sounds.dispose();
         gunfire.dispose();
+        hurt.dispose();
         arms.dispose();
         for (const man of men) man.dispose();
         soldiers.dispose();
