@@ -1,0 +1,19 @@
+import type { SoundPlayer } from '@lib/audio/SoundPlayer';
+import { WEAPONS, type Sound } from './weapons';
+
+const VOLUME = 0.6;
+
+/** Loads what these weapons need, and returns what plays one sound. `rate` slows it down with the picture. */
+export async function loadWeaponSounds(
+  player: SoundPlayer, weapons: readonly string[], folder = 'assets/sounds/sfx',
+): Promise<(sound: Sound, rate?: number) => void> {
+  const used = weapons.flatMap((name): readonly Sound[] => {
+    const { shotSound, emptySound, reloadSounds, cycleSounds = [] } = WEAPONS[name]!;
+    return [...(shotSound ? [shotSound] : []), emptySound, ...reloadSounds, ...cycleSounds];
+  });
+  const files = [...new Set(used.map((sound) => sound.file))];
+  const recordings = new Map(await Promise.all(files.map(async (file) => [file, await player.load(`${folder}/${file}`)] as const)));
+  return ({ file, from, to, volume = VOLUME, fade, pitch = 1, vary = 0 }, rate = 1) => player.play(recordings.get(file)!, {
+    volume, fade, from, seconds: to - from, rate: rate * pitch * (1 + (Math.random() * 2 - 1) * vary),
+  });
+}

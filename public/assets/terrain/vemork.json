@@ -1,0 +1,13 @@
+{
+  "data": "vemork.bin",
+  "size": 2001,
+  "spacing": 2,
+  "minHeight": 354.26580810546875,
+  "heightScale": 0.014005741542269875,
+  "crs": "EPSG:25832",
+  "center": [
+    471521.5,
+    6637166.5
+  ],
+  "attribution": "©Kartverket, CC BY 4.0, https://www.kartverket.no"
+}

@@ -1,0 +1,13 @@
+{
+  "data": "vemork-mountains.bin",
+  "size": 801,
+  "spacing": 50,
+  "minHeight": 190.1969757080078,
+  "heightScale": 0.025612419828666813,
+  "crs": "EPSG:25832",
+  "center": [
+    471521.5,
+    6637166.5
+  ],
+  "attribution": "©Kartverket, CC BY 4.0, https://www.kartverket.no"
+}

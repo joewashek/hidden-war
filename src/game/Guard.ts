@@ -1,0 +1,156 @@
+import { Group, Vector3, type Texture } from 'three';
+import { FootstepSound } from '@lib/audio/footstepSound';
+import type { SoundPlayer } from '@lib/audio/SoundPlayer';
+import { Breath } from '@lib/effects/Breath';
+import type { NavPoint } from '@lib/navigation/NavGrid';
+import type { BoxObstacle } from '@lib/player/boxObstacles';
+import type { Ground } from '@lib/player/CharacterMotor';
+import type { SightBlocker } from '@lib/stealth/lineOfSight';
+import { Sentry, type PatrolStop, type SentrySettings, type SentryTarget } from '@lib/stealth/Sentry';
+import type { Soldier, SoldierAction, SoldierModel } from './soldier/Soldier';
+import { HEIGHTS, type SoldierLook } from './soldier/SoldierLook';
+
+export interface GuardOptions {
+  /** Where he belongs, and which way he faces there. Yaw 0 faces +z. */
+  post: NavPoint & { yaw: number };
+  ground: Ground;
+  findPath(from: NavPoint, to: NavPoint): NavPoint[];
+  blocksSight: SightBlocker;
+  /** Leave this out for a guard who stays at his post until something is wrong. */
+  patrol?: readonly PatrolStop[];
+  look?: Partial<SoldierLook>;
+  senses?: SentrySettings;
+  /** Picture of a soft puff, for breath that shows in the cold. */
+  breath?: Texture;
+}
+
+export interface GuardFootsteps {
+  sounds: SoundPlayer;
+  recordings: readonly AudioBuffer[];
+  /** Position of the player's ears. */
+  listener: Vector3;
+  /** Metres beyond which his steps can't be heard. */
+  silentBeyond: number;
+}
+
+const EYES = 1.65; // metres up, on a man of normal height
+const HALF_WIDTH = 0.18;
+const TALL = 1.75;
+const POINTING = 1.2; // seconds he points and shouts before going for his rifle
+const UP = new Vector3(0, 1, 0);
+
+/** A guard: what he senses, how he moves, and what you see and hear of him. Add it to the scene itself. */
+export class Guard extends Group {
+  readonly sentry: Sentry;
+  readonly soldier: Soldier;
+  /** The space he takes up, to walk into or hide behind. Moves with him. */
+  readonly space: BoxObstacle = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+
+  private steps?: GuardFootsteps & { sound: FootstepSound };
+  private readonly mouth = new Group();
+  private readonly breath?: Breath;
+  /** He has been shot. He lies there and senses nothing until `reset`. */
+  down = false;
+  /** Seconds since he raised the alarm, while it still worries him. */
+  private alarmed = 0;
+
+  constructor(model: SoldierModel, private readonly options: GuardOptions) {
+    super();
+    const { post, ground, findPath, patrol, look, senses, breath } = options;
+    this.soldier = model.create(look);
+    this.soldier.ground = ground;
+    this.soldier.onStep = () => this.playStep();
+    const eyes = ground.heightAt(post.x, post.z) + EYES * HEIGHTS[this.soldier.look.height];
+    this.sentry = new Sentry(new Vector3(post.x, eyes, post.z), post.yaw, senses, { ground, findPath, patrol });
+    this.add(this.soldier);
+    if (breath) {
+      this.breath = new Breath(breath);
+      this.mouth.add(this.breath);
+      this.add(this.mouth);
+    }
+    this.place();
+  }
+
+  /** `target` is whoever he might notice. While `frozen` he stands still and senses nothing. */
+  update(delta: number, target?: SentryTarget, frozen = false): void {
+    const { sentry, soldier } = this;
+    if (this.down) {
+      soldier.update(delta);
+      return;
+    }
+    if (!frozen) sentry.update(delta, target, this.options.blocksSight);
+    this.place();
+    const speed = frozen ? 0 : sentry.speed;
+    if (sentry.state === 'alert') this.alarmed += delta;
+    else if (sentry.state !== 'searching') this.alarmed = 0;
+    soldier.update(delta, { speed, mood: sentry.state, headYaw: sentry.headYaw, rifle: this.rifle(frozen) });
+    this.breathe(delta, speed);
+  }
+
+  /** Lets him be heard, once the recordings are there. Changes to `footsteps` later still count. */
+  hear(footsteps: GuardFootsteps): void {
+    this.steps = Object.assign(footsteps, { sound: new FootstepSound(footsteps.recordings.length) });
+  }
+
+  /** A bullet hits him. `push` is the way it flies. */
+  shot(push: Vector3): void {
+    if (this.down) return;
+    this.down = true;
+    this.sentry.reset();
+    this.soldier.fall(push);
+    Object.assign(this.space, { minX: Infinity, maxX: Infinity, minZ: Infinity, maxZ: Infinity });
+    if (this.breath) this.breath.visible = false;
+  }
+
+  /** Back to his post, knowing nothing. */
+  reset(): void {
+    this.alarmed = 0;
+    this.down = false;
+    if (this.breath) this.breath.visible = true;
+    this.sentry.reset();
+    this.soldier.reset();
+    this.place();
+  }
+
+  dispose(): void {
+    this.soldier.dispose();
+    this.breath?.material.dispose();
+    this.removeFromParent();
+  }
+
+  /** He points and shouts first, then goes for his rifle, and keeps it out while he searches. */
+  private rifle(frozen: boolean): SoldierAction['rifle'] {
+    if (this.alarmed < POINTING) return 'slung';
+    return this.sentry.state === 'alert' && !frozen ? 'aim' : 'ready';
+  }
+
+  private place(): void {
+    const { eye: { x, z }, bodyYaw } = this.sentry;
+    const y = this.options.ground.heightAt(x, z);
+    this.soldier.position.set(x, y, z);
+    this.soldier.rotation.y = bodyYaw;
+    Object.assign(this.space, {
+      minX: x - HALF_WIDTH, maxX: x + HALF_WIDTH, minZ: z - HALF_WIDTH, maxZ: z + HALF_WIDTH, maxY: y + TALL,
+    });
+  }
+
+  private breathe(delta: number, speed: number): void {
+    if (!this.breath) return;
+    // It drifts from his mouth, the way his head is turned.
+    this.mouth.rotation.y = this.sentry.bodyYaw + this.sentry.headYaw;
+    this.soldier.head.getWorldPosition(this.mouth.position);
+    this.mouth.position.add(new Vector3(0, 0.035, 0.13).applyAxisAngle(UP, this.mouth.rotation.y));
+    this.breath.update(delta, speed > 2 ? 2 : 1);
+  }
+
+  private playStep(): void {
+    if (!this.steps) return;
+    const { sounds, recordings, listener, silentBeyond, sound } = this.steps;
+    // Duller and quieter with a wall in between.
+    const hidden = this.options.blocksSight(listener, this.sentry.eye);
+    const { recording, ...options } = sound.next({
+      volume: hidden ? 0.5 : 1, rate: 0.93, lowpass: hidden ? 1200 : 9000,
+    });
+    sounds.play(recordings[recording]!, { ...options, position: this.soldier.position, fullVolumeWithin: 2, silentBeyond });
+  }
+}
