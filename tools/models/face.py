@@ -52,7 +52,7 @@ def strands(x, f, z, seed):
 
 def skin(points):
     x, f, z = np.abs(points[:, 0]), points[:, 1], points[:, 2]
-    color = np.tile(linear(0.80, 0.62, 0.53), (len(x), 1))
+    color = np.tile(linear(0.78, 0.61, 0.52), (len(x), 1))
 
     def paint(mask, target, strength=1.0):
         color[:] += (linear(*target) - color) * (np.clip(mask, 0, 1) * strength)[:, None]
@@ -69,6 +69,17 @@ def skin(points):
             near = np.minimum(near, gap)
         return ease(near, 1.25, 0.6) * (f > 3) * thick
 
+    # Shading painted in, as if lit from above: it gives the face its depth in any light.
+    paint(spot(0, 9.0, 4.6, 3.2), (0.86, 0.69, 0.60), 0.35)  # forehead
+    paint(spot(0, 9.6, -1.6, 0.8), (0.87, 0.70, 0.61), 0.35)  # bridge of the nose
+    paint(spot(4.6, 6.6, -2.2, 1.5), (0.85, 0.66, 0.58), 0.3)  # top of the cheek
+    paint(spot(3.1, 8.0, 0.5, 1.9), (0.50, 0.35, 0.31), 0.5)  # under the brow
+    paint(spot(1.25, 8.9, -2.4, 0.95), (0.56, 0.39, 0.34), 0.4)  # side of the nose
+    paint(spot(0, 9.6, -4.9, 0.6), (0.50, 0.34, 0.30), 0.45)  # under the nose
+    paint(spot(0, 9.0, -8.6, 0.9), (0.54, 0.38, 0.33), 0.35)  # under the lower lip
+    paint(spot(5.3, 4.6, -5.6, 2.2), (0.55, 0.39, 0.34), 0.35)  # hollow of the cheek
+    paint(line([(1.7, -4.3, 0.3), (2.5, -5.6, 0.3), (2.9, -7.4, 0.25)], 1), (0.52, 0.36, 0.32), 0.4)  # nose to mouth
+    paint(ease(z, -10.2, -12.5), (0.50, 0.35, 0.31), 0.5)  # under the jaw
     # Cold night: red cheeks, nose and ears.
     paint(spot(4.4, 7.0, -3.4, 2.3), (0.78, 0.50, 0.44), 0.38)
     paint(spot(0, 11, -3.8, 1.7), (0.77, 0.48, 0.42), 0.45)
@@ -83,9 +94,10 @@ def skin(points):
     grain = np.random.default_rng(2).random(len(x))
     paint(beard, (0.40, 0.35, 0.33), 0.38 + 0.34 * grain)
     # Lips
-    mouth = line([(0, -6.45, 0.45), (1.2, -6.5, 0.42), (2.0, -6.85, 0.2)], 1) + line([(0, -7.4, 0.55), (1.7, -7.05, 0.25)], 1)
-    paint(mouth, (0.64, 0.40, 0.37), 0.75)
-    paint(line([(0, -6.88, 0.11), (2.15, -6.92, 0.1)], 1), (0.25, 0.13, 0.12), 0.85)
+    # Thin and not much redder than his skin, or from a few metres the mouth is a dark dot.
+    mouth = line([(0, -6.5, 0.32), (1.3, -6.55, 0.3), (2.3, -6.85, 0.15)], 1) + line([(0, -7.3, 0.42), (2.0, -7.05, 0.2)], 1)
+    paint(mouth, (0.69, 0.48, 0.43), 0.6)
+    paint(line([(0, -6.88, 0.1), (2.55, -6.92, 0.09)], 1), (0.36, 0.22, 0.2), 0.75)
     # Lashes, and the edge of the lids
     rim = np.sqrt((x - EYE[0]) ** 2 + (f - EYE[1]) ** 2 + (z - EYE[2]) ** 2)
     paint(ease(rim, 1.40, 1.27) * (z > 0.0), (0.16, 0.11, 0.10), 0.9)
@@ -220,16 +232,16 @@ def eye_colors(obj):
     p = np.array([v.co for v in obj.data.vertices]) * 100
     out = np.degrees(np.arccos(np.clip(-p[:, 1] / EYE_RADIUS, -1, 1)))
     round_ = np.arctan2(p[:, 2], p[:, 0])
-    color = np.tile(linear(0.70, 0.67, 0.64), (len(p), 1))
+    color = np.tile(linear(0.60, 0.58, 0.56), (len(p), 1))
 
     def paint(mask, target):
         color[:] += (linear(*target) - color) * mask[:, None]
 
     paint(ease(out, 35, 62), (0.52, 0.36, 0.33))
-    paint(ease(out, 31, 28), (0.12, 0.14, 0.16))
-    paint(ease(out, 27, 24) * (0.75 + 0.25 * np.sin(round_ * 17)), (0.33, 0.42, 0.48))
-    paint(ease(out, 13, 11), (0.02, 0.02, 0.02))
-    color *= (1 - 0.45 * ease(p[:, 2], 0.05, 0.5))[:, None]  # shadow of the upper lid
+    paint(ease(out, 36, 33), (0.10, 0.12, 0.14))
+    paint(ease(out, 32, 28) * (0.75 + 0.25 * np.sin(round_ * 17)), (0.30, 0.38, 0.44))
+    paint(ease(out, 15, 13), (0.02, 0.02, 0.02))
+    color *= (1 - 0.6 * ease(p[:, 2], -0.1, 0.45))[:, None]  # shadow of the upper lid
     glint = np.hypot(p[:, 0] + 0.2, p[:, 2] - 0.2)
     paint(ease(glint, 0.13, 0.08), (0.9, 0.92, 0.95))
     return color

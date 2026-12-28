@@ -18,16 +18,22 @@ function after(seconds: number, action: Partial<SoldierAction>, look?: Partial<S
 }
 
 test('a heavy man keeps his arms down, a little wider than others', () => {
+  // Both at the same moment of standing about: each shifts his weight from foot to foot.
+  const chance = vi.spyOn(Math, 'random').mockReturnValue(Math.random());
   const heavy = after(5, {}, { build: 'heavy' }).at('hand_l');
   const normal = after(5, {}).at('hand_l');
+  chance.mockRestore();
   expect(heavy.x - normal.x).toBeGreaterThan(0.03);
   expect(heavy.x - normal.x).toBeLessThan(0.12);
 });
 
 test('turning his head does not add up over time', () => {
+  // Both at the same moment of standing about, as he also looks around by himself.
+  const chance = vi.spyOn(Math, 'random').mockReturnValue(Math.random());
   const { man } = after(5, { headYaw: 0.8 });
   const forward = man.head.getWorldDirection(new Vector3());
   const straight = after(5, {}).man.head.getWorldDirection(new Vector3());
+  chance.mockRestore();
   expect(forward.angleTo(straight)).toBeLessThan(0.95);
 });
 

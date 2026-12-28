@@ -20,7 +20,7 @@ const BLINK = 0.22; // seconds
 const UP = new Vector3(0, 1, 0);
 const FORWARD = new Vector3(0, 0, 1);
 /** The middle of the rifle on his back, in metres. */
-const BACK = new Vector3(-0.02, 1.22, -0.2);
+const BACK = new Vector3(-0.02, 1.22, -0.17);
 /** Where the slung rifle rests on his shoulder and on his hip, seen from its grip. */
 const UPPER_REST = new Vector3(0, 0, 0.45);
 const LOWER_REST = new Vector3(0, 0, -0.1);

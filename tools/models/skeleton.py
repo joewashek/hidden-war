@@ -27,7 +27,7 @@ def rifle_at(grip, muzzle, up):
 
 
 # On his back: muzzle by his left shoulder, butt by his right hip. Soldier.ts hangs it the same way.
-SLUNG = rifle_at((-10.93, -20.0, 98.1), (0.35, 0, 0.937), (0.937, 0, -0.35))
+SLUNG = rifle_at((-10.93, -17.0, 98.1), (0.35, 0, 0.937), (0.937, 0, -0.35))
 BOLT = Vector((0, -0.102, 0.052))  # from the grip, where the bolt turns
 
 

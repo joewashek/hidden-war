@@ -432,10 +432,11 @@ def painted_metal(name, paint, bare=(0.16, 0.155, 0.15), rust=(0.1, 0.052, 0.03)
     return material
 
 
-def tinted(name, corner=0.02, mottle=0.12, scale=120.0, stretch=(1, 1, 1)):
+def tinted(name, corner=0.02, mottle=0.12, scale=120.0, stretch=(1, 1, 1), wide=0.0, blotch=0.0):
     """The colour painted on the vertices ("tint"), with painted-in shading and mottling.
 
-    A `stretch` below 1 draws the mottling out along that axis, like wood grain.
+    A `stretch` below 1 draws the mottling out along that axis, like wood grain. `wide` adds soft
+    shade in hollows that many metres across, such as folds, and `blotch` large uneven patches.
     """
     material = bpy.data.materials.new(name)
     material.use_nodes = True
@@ -467,6 +468,17 @@ def tinted(name, corner=0.02, mottle=0.12, scale=120.0, stretch=(1, 1, 1)):
     spots = node("ShaderNodeMath", noise.outputs["Fac"], mottle * 2, 1 - mottle, operation="MULTIPLY_ADD").outputs[0]
     light = node("ShaderNodeMath", dark, above, operation="MULTIPLY").outputs[0]
     light = node("ShaderNodeMath", light, spots, operation="MULTIPLY").outputs[0]
+    if wide:
+        hollow = node("ShaderNodeAmbientOcclusion", samples=24)
+        hollow.inputs["Distance"].default_value = wide
+        soft = node("ShaderNodeMath", hollow.outputs["AO"], 0.7, 0.3, operation="MULTIPLY_ADD").outputs[0]
+        light = node("ShaderNodeMath", light, soft, operation="MULTIPLY").outputs[0]
+    if blotch:
+        patches = node("ShaderNodeTexNoise", where["Position"])
+        patches.inputs["Scale"].default_value = 9
+        patches.inputs["Detail"].default_value = 3
+        uneven = node("ShaderNodeMath", patches.outputs["Fac"], blotch * 2, 1 - blotch, operation="MULTIPLY_ADD").outputs[0]
+        light = node("ShaderNodeMath", light, uneven, operation="MULTIPLY").outputs[0]
     color = node("ShaderNodeVectorMath", tint, operation="SCALE")
     tree.links.new(light, color.inputs["Scale"])
     glow = node("ShaderNodeEmission", color.outputs[0])

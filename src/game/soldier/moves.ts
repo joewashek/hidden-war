@@ -3,7 +3,7 @@ import type { SentryState } from '@lib/stealth/Sentry';
 /** Metres per second, and seconds per two steps, that tools/models/soldier-moves.py was made for. */
 export const GAITS = { walk: { speed: 1.25, period: 1 }, run: { speed: 3.4, period: 0.667 } } as const;
 export type Move =
-  | 'legs-stand' | 'legs-turn' | 'legs-walk' | 'legs-run'
+  | 'legs-stand' | 'legs-brace' | 'legs-turn' | 'legs-walk' | 'legs-run'
   | 'body-calm' | 'body-walk' | 'body-run' | 'body-suspicious' | 'body-alert' | 'body-search'
   | 'body-ready' | 'body-port' | 'body-aim' | 'body-fire' | 'body-unsling' | 'body-reload'
   | 'fall-back' | 'fall-front' | 'fall-side';
@@ -34,8 +34,11 @@ export function mixMoves(speed: number, turning: number, mood: SentryState, hold
   const moving = ease(speed, 0.05, 0.5);
   const run = running(speed);
   const step = ease(Math.abs(turning), 0.3, 1);
+  // To shoot he sets his feet apart.
+  const braced = hold === 'aim' || hold === 'fire' ? 1 : 0;
+  const still = (1 - moving) * (1 - step);
   const legs = {
-    'legs-stand': (1 - moving) * (1 - step), 'legs-turn': (1 - moving) * step,
+    'legs-stand': still * (1 - braced), 'legs-brace': still * braced, 'legs-turn': (1 - moving) * step,
     'legs-walk': moving * (1 - run), 'legs-run': moving * run,
   };
   if (hold === 'unsling' || hold === 'fire' || hold === 'reload') return { ...legs, [`body-${hold}`]: 1 };

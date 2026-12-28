@@ -37,7 +37,8 @@ def collar(x, f, z):
     side = (np.sqrt((x / (8.6 + 4.6 * t)) ** 2 + ((f + 2.2) / (8.8 + 3.4 * t)) ** 2) - 1) * (8.8 + 5 * t)
     ends = np.maximum(z - 152.5, 142.6 - 2.6 * np.clip((f - 4) / 6, 0, 1) - z)
     opening = np.where(f > 3, (0.5 + 0.16 * (152.5 - z)) - x, -9)
-    return np.maximum(np.maximum(np.abs(side) - 0.55, ends), opening).astype(np.float32)
+    # Solid behind its face: a hollow under it would only paint a dark patch.
+    return np.maximum(np.maximum(np.maximum(side - 0.55, -side - 3.5), ends), opening).astype(np.float32)
 
 
 def creases(clay, centre, reach, along, spacing, depth):
@@ -55,25 +56,35 @@ def coat(build=0.0, step=0.6):
     clay = Clay((-62, -21, HEM - 4), (62, 24, 156), step)
     add, carve = clay.add, clay.carve
     b = build
-    add(ball((0, 0, 127), (17.5 + 1.2 * b, 12 + 1.0 * b, 20)))
-    add(ball((0, 1 + 0.9 * b, 111), (15.8 + 2.2 * b, 11.8 + 2.4 * b, 15)), 4)
+    add(ball((0, 0.5 * b, 127), (17.5 + 1.4 * b, 12 + 1.7 * b, 20)))
+    add(ball((0, 1 + 0.9 * b, 111), (15.8 + 1.2 * b, 11.8 + 1.7 * b, 15)), 4)
     add(rod((0, -2.2, 146), (14, -1.6, 140.5), 6.0, 6.0), 3)
-    add(ball((8, 5, 131), (8.5, 7 + 0.5 * b, 8)), 4)
-    add(flare((BELT, 15.6 + 2.2 * b, 11.9 + 2.3 * b), (HEM, 21.5 + 1.8 * b, 18.5 + 1.8 * b), 0.12), 2)
-    # The belt pulls the cloth in
+    # One broad, flat chest. Two mounds, or a waist much thinner than the chest, look like a woman's figure.
+    add(ball((6, 1 + 0.5 * b, 129), (10.5, 9.0 + 1.6 * b, 15)), 4)
+    add(flare((BELT, 15.6 + 1.2 * b, 11.9 + 1.4 * b), (HEM, 21.5 + 1.8 * b, 18.5 + 1.8 * b), 0.16), 2)
+    # The belt pulls the cloth in, and gathers it into pleats above and below
     x, f, z = clay.p
-    clay.d += (0.9 * np.exp(-((z - BELT) / 2.6) ** 2) * (np.abs(x) < 24)).astype(np.float32)
+    body_ = np.abs(x) < 24
+    clay.d += (0.9 * np.exp(-((z - BELT) / 2.6) ** 2) * body_).astype(np.float32)
+    around = np.arctan2(x, f)
+    gathers = np.sin(around * 13 + 0.4) * 0.6 + np.sin(around * 21 + 1.3) * 0.4
+    clay.d += (0.5 * gathers * np.exp(-((z - BELT) / 9.0) ** 2) * body_ * (np.abs(around) > 0.5)).astype(np.float32)
+    # The pleat down the middle of the back
+    clay.d += (0.7 * np.exp(-(x / 0.9) ** 2) * (f < 0) * np.clip((BELT - 3 - z) / 6, 0, 1)).astype(np.float32)
     # Sleeves, with deep turned-back cuffs
     s, e, h = (np.array(JOINTS[name], float) for name in ("upperarm", "forearm", "hand"))
-    add(rod(s, e, 6.7 + 0.7 * b, 6.1 + 0.5 * b), 3)
-    add(rod(e, h, 6.3 + 0.5 * b, 5.3 + 0.2 * b), 1)
+    add(rod(s, e, 6.4 + 0.7 * b, 5.8 + 0.5 * b), 3)
+    add(rod(e, h, 6.0 + 0.5 * b, 5.2 + 0.2 * b), 1)
     add(rod(e + (h - e) * 0.5, h - (h - e) * 0.03, 6.2 + 0.3 * b, 6.0 + 0.2 * b), 0.3)
     axis = (h - e) / np.linalg.norm(h - e)
     beyond = (x - h[0]) * axis[0] + (f - h[1]) * axis[1] + (z - h[2]) * axis[2]
     clay.d = np.maximum(clay.d, np.where(x > 30, beyond + 0.5, -99)).astype(np.float32)  # open end of the sleeve
-    creases(clay, e, 15, e - s, 4.2, 0.55)
-    creases(clay, s + np.array((-1, 3, -7)), 15, (0.7, 0.2, 0.7), 5.0, 0.5)
-    creases(clay, (9, 9, BELT + 7), 14, (0.9, 0, 0.7), 6.0, 0.28)
+    creases(clay, e, 17, e - s, 4.2, 0.75)
+    creases(clay, (s + e) / 2, 11, e - s + np.array((0, 9, 0)), 5.5, 0.4)
+    creases(clay, (e + h) / 2, 9, h - e + np.array((0, -7, 0)), 4.6, 0.35)
+    creases(clay, s + np.array((-1, 3, -7)), 15, (0.7, 0.2, 0.7), 5.0, 0.6)
+    creases(clay, (9, 9, BELT + 9), 15, (0.9, 0, 0.7), 6.0, 0.4)
+    creases(clay, (8, -11, 130), 13, (0.5, 0, 1), 6.5, 0.35)
     # Collar, turned down
     add(rod((0, -2.6, 146), (0, -2.0, 152.0), 8.6, 8.0), 0.6)
     carve(rod((0, -2.2, 150.5), (0, -1.5, 162), 6.9, 8.0), 0.2)

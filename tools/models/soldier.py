@@ -4,7 +4,8 @@ Documented for the M40 greatcoat: field-grey wool, double-breasted with two rows
 buttons, two slanted pockets, half-belt at the back, large turned-down collar (dealer
 descriptions, see docs/missions/vemork.md). Which unit guarded Vemork, and so exactly
 what these men wore, is still unknown.
-Our guess, to check against photos: helmet outline, pouches, buckle and all sizes.
+Our guess, to check against photos: helmet outline, pouches, buckle, the bayonet on his
+left hip and all sizes.
 """
 import math
 import os
@@ -28,6 +29,7 @@ import skeleton
 FACE_TRAITS = ("build", "cheekbones", "jaw", "nose", "brow")
 WOOL, WOOL_DARK = linear(0.41, 0.43, 0.37), linear(0.30, 0.32, 0.28)
 LEATHER = linear(0.17, 0.14, 0.12)
+BOOT = linear(0.105, 0.095, 0.09)
 STEEL = linear(0.31, 0.34, 0.31)
 METAL = linear(0.50, 0.50, 0.47)
 
@@ -57,7 +59,7 @@ def coat_weights(where):
     along = (p - s) @ (e - s) / np.linalg.norm(e - s) - np.linalg.norm(e - s)  # past the elbow
     # Between the body and the inside of the sleeve, which slopes outwards as it goes down.
     gap = np.where(z < 131, np.maximum(18.5, s[0] + (s[2] - z) * 0.855 - 11), 12.5)
-    arm = ease(side, gap, np.where(z < 131, gap + 2.5, 21.5))
+    arm = ease(side, np.where(z < 131, gap, gap - 2.5), np.where(z < 131, gap + 2.5, 22.5))
     fore = ease(along, -4.5, 4.5)
     collar = ease(side, 5, 13) * ease(z, 132, 141) * 0.7
     trunk = {"hips": ease(z, 108, 100), "chest": ease(z, 113, 122)}
@@ -114,6 +116,13 @@ def head_weights(where):
 
 # --- painting ---
 
+def collar_part(side, f, z):
+    """1 on the turned-down collar."""
+    t = np.clip((152.5 - z) / 9.5, 0, 1)
+    ring = np.sqrt((side / (8.6 + 4.6 * t)) ** 2 + ((f + 2.2) / (8.8 + 3.4 * t)) ** 2)
+    return (ring > 0.93) * (z > 142.2) * (z < 153.5)
+
+
 def coat_colors(where):
     x, f, z = back(where).T
     rng = np.random.default_rng(4)
@@ -131,6 +140,8 @@ def coat_colors(where):
     paint(ease(np.abs(top + 0.5), 0.6, 0.2) * (z > 131) * (side > 12), WOOL_DARK * 0.5, 0.7)  # shoulder seam
     cuff = (p - e) @ (h - e) / np.linalg.norm(h - e) - np.linalg.norm(h - e) * 0.5
     paint(ease(np.abs(cuff + 6.2), 0.6, 0.2) * (side > 30), WOOL_DARK * 0.45, 0.8)  # edge of the cuff
+    paint(ease(z, 105, 45), WOOL_DARK, 0.3)  # darker towards the ground
+    paint(collar_part(side, f, z), WOOL_DARK, 0.12)
     paint(ease(z, 62, HEM) * (0.5 + 0.5 * face.strands(x * 0.2, f * 0.2, z * 0.2, 3)), linear(0.30, 0.27, 0.22), 0.6)  # mud
     paint(ease(z, HEM + 1.2, HEM + 0.4), WOOL_DARK * 0.5, 0.8)
     return color
@@ -138,32 +149,67 @@ def coat_colors(where):
 
 def boot_colors(where):
     x, f, z = back(where).T
-    color = np.tile(LEATHER, (len(x), 1))
+    color = np.tile(BOOT, (len(x), 1))
     color[z > 39] = WOOL_DARK * 0.6
-    dirt = ease(z, 14, 1)[:, None] * 0.55
-    return color + (linear(0.33, 0.29, 0.24) - color) * dirt
+    # Scuffed toes and heels, and dirt low down
+    scuff = np.maximum(ease(f, 13, 19), ease(f, -4, -7)) * ease(z, 9, 5) * 0.35
+    color += (linear(0.30, 0.27, 0.24) - color) * scuff[:, None]
+    dirt = ease(z, 5, 0.5)[:, None] * 0.6
+    return color + (linear(0.36, 0.34, 0.31) - color) * dirt
 
 
 # --- kit ---
 
-def helmet_clay(step=0.22):
-    """In head centimetres. A deep shell with a peak in front, flared over ears and neck."""
-    clay = Clay((-15, -17, -6), (15, 17, 17), step)
-    x, f, z = clay.p
-    dome = ball((0, -0.7, 3.2), (9.3, 11.4, 10.9))
-    wall = lambda x, f, z: np.maximum((np.sqrt((x / 9.3) ** 2 + ((f + 0.7) / 11.4) ** 2) - 1) * 9.3, z - 3.4).astype(np.float32)
-    clay.add(dome)
-    clay.d = np.where(z > 3.2, clay.d, 1e3).astype(np.float32)
-    clay.add(wall)
-    around = np.arctan2(x, f + 0.7)  # 0 in front, pi at the back
-    spread = 1.1 - 0.4 * np.sin(around) + 0.5 * np.cos(around)
-    reach = np.clip((3.4 - z) / 5.0, 0, 1.4) ** 1.5
-    clay.d -= (spread * reach * (z < 3.4)).astype(np.float32)
-    # The rim: high over the eyes, stepping down in front of the ears.
-    rim = 2.0 - 5.2 * ease(around, 0.7, 1.35) + 0.6 * ease(around, 2.0, 2.8)
-    outer = np.maximum(clay.d, rim - z)
-    clay.d = np.maximum(outer, -(clay.d + 0.7)).astype(np.float32)
-    return clay
+def helmet(name, around, skirt, dome, material=None):
+    """A steel helmet in head centimetres: a dome, a short peak over the eyes, and a skirt that
+    steps down in front of the ears and flares over them and the neck. It has an inside.
+    Returns it with the number of its points that are on the outside."""
+    turn = np.arange(around) * 2 * np.pi / around
+    back_ = np.abs(np.arctan2(np.sin(turn), np.cos(turn)))  # 0 in front, pi at the back
+    low, nape = ease(back_, 0.72, 1.3), ease(back_, 1.8, 2.9)
+    rim = 1.9 * (1 - low) + low * (-4.0 - 0.7 * nape)
+    spread = 2.4 * (1 - low) + low * (1.5 + 1.4 * nape)
+    wide = 1 / np.sqrt((np.sin(turn) / 10.4) ** 2 + (np.cos(turn) / 12.1) ** 2)
+    edge, top = 3.8, 14.0  # where the skirt begins, and the crown
+
+    def ring(r, z):
+        return np.stack([r * np.sin(turn), -1.0 + r * np.cos(turn), np.broadcast_to(z, turn.shape)], 1)
+
+    down = np.linspace(1, 0, skirt + 1)
+    rings = [ring(wide + spread * v ** 1.8, edge + (rim - edge) * v) for v in down]
+    rings += [ring(wide * np.cos(a) ** 0.8, edge + (top - edge) * np.sin(a) ** 0.95) for a in np.linspace(0, np.pi / 2, dome + 2)[1:-1]]
+    outside = len(rings) * around + 1
+    inside = [ring(wide + spread * v ** 1.8 - 0.45, edge + (rim - edge) * v) for v in down]
+    points = np.concatenate([*rings, [(0, -1.0, top)], *inside, [(0, -1.0, edge + 2.5)]])
+    faces = []
+
+    def strips(first, count):
+        for r in range(count - 1):
+            for i in range(around):
+                a, b = first + r * around + i, first + r * around + (i + 1) % around
+                faces.append((a, b, b + around, a + around))
+
+    def fan(first, tip):
+        faces.extend((first + i, first + (i + 1) % around, tip) for i in range(around))
+
+    strips(0, len(rings))
+    fan((len(rings) - 1) * around, outside - 1)
+    strips(outside, len(inside))
+    fan(outside + (len(inside) - 1) * around, len(points) - 1)
+    faces.extend((i, (i + 1) % around, outside + (i + 1) % around, outside + i) for i in range(around))  # under the rim
+    return kit.face_out(kit.mesh(name, face.place(points), faces, material)), outside
+
+
+def helmet_colors(obj, outside, around):
+    """Dull grey-green paint, chipped here and there and rubbed bare along the rim, and dark inside."""
+    count = len(obj.data.vertices)
+    rng = np.random.default_rng(6)
+    color = np.tile(STEEL, (count, 1)) * (0.92 + 0.16 * rng.random(count))[:, None]
+    color[rng.random(count) < 0.015] = METAL * 0.6
+    color[outside:] = LEATHER * 0.35
+    for rim in (0, outside):
+        color[rim:rim + around] = METAL * (0.45 + 0.25 * rng.random(around))[:, None]
+    return color
 
 
 def block(name, centre, size, turn_, material=None, bevel=0.0):
@@ -236,7 +282,9 @@ def join(name, objects):
 # --- build ---
 
 kit.start(samples=2)
-skin, wool, gear = kit.tinted("skin"), kit.tinted("wool", 0.03, 0.16, 260), kit.tinted("gear", 0.02, 0.2, 90)
+skin = kit.tinted("skin", 0.035, 0.07, 160)
+wool = kit.tinted("wool", 0.02, 0.24, 110, wide=0.07, blotch=0.12)
+gear = kit.tinted("gear", 0.02, 0.2, 90)
 
 # Face and bare hands
 clay_head = head(0.13)
@@ -317,17 +365,9 @@ kit.tint(high_boot, boot_colors(kit.vertices(high_boot)))
 low_boot = kit.simplify("boot", high_boot, 170, lambda w: np.where(back(w)[:, 2] < 18, 0.6, 1.0), [(out((0, 0, 56)), (0, 0, 1))])
 glove = colored(solid("glove", clay_hand, gear), linear(0.27, 0.28, 0.27))
 low_glove = kit.simplify("hands-gloved", glove, 170, hand_detail, cuff_cut)
-high_helmet = colored(solid("high_helmet", helmet_clay(), gear, face.place), STEEL)
-
-
-def inner(where):
-    """Points on the inside of the shell, which nobody sees."""
-    p = face.unplace(where)
-    _, slope = helmet_clay(0.4).sample(p)
-    return (slope * (p - (0, -0.7, 2.0))).sum(1) < 0
-
-
-low_helmet = kit.simplify("helmet", high_helmet, 260, None, (), inner, halves=True)
+high_helmet, outside = helmet("high_helmet", 96, 10, 16, gear)
+kit.tint(high_helmet, helmet_colors(high_helmet, outside, 96))
+low_helmet = helmet("helmet", 16, 2, 3)[0]
 high_strap, low_strap = (colored(chin_strap(clay_head, gear), LEATHER), chin_strap(clay_head))
 high_strap.modifiers.new("thick", "SOLIDIFY").thickness = 0.002
 high_belt, low_belt = colored(belt_band(clay_coat, 72, 0.45, gear), LEATHER), belt_band(clay_coat, 18, 0.5)
@@ -343,6 +383,13 @@ for angle in (-0.92, -0.62, -0.33, 0.33, 0.62, 0.92):
     boxes.append((block("pouch", spot, size, face_way), [
         colored(block("pouch", spot, size, face_way, gear, 0.003), LEATHER * 1.15),
         colored(block("flap", flap, (4.0, 3.6, 3.4), face_way, gear, 0.002), LEATHER * 1.35)]))
+# The bayonet hangs from the belt on his left hip: grip, leather frog and steel scabbard.
+for name, z, height, size, color in (("grip", BELT + 6.5, 1.7, (2.4, 2.2, 10.0), linear(0.21, 0.13, 0.09)),
+                                     ("frog", BELT - 3.5, 1.4, (4.2, 1.6, 11.0), LEATHER * 1.2),
+                                     ("scabbard", BELT - 20, 1.7, (2.7, 1.7, 24.0), STEEL * 0.3)):
+    spot, normal = around_waist(clay_coat, 1.3, z, height)
+    face_way = math.atan2(normal[0], normal[1])
+    boxes.append((block(name, spot, size, face_way), [colored(block(name, spot, size, face_way, gear, 0.004), color)]))
 spot, normal = around_waist(clay_coat, 0, BELT, 0.9)
 boxes.append((block("buckle", spot, (6.0, 0.8, 4.6), 0), [colored(block("buckle", spot, (6.0, 0.8, 4.6), 0, gear, 0.0015), METAL * 0.55)]))
 # Painted as one, which is much quicker. Each box is still eight points in a row.
@@ -384,7 +431,7 @@ for obj in (low_coat, low_belt, low_sling, low_boxes):
     start = back(kit.vertices(obj))
     if obj is not low_boxes:
         moved = heavy.snap(start, plain.sample(start)[0]) - start
-        moved *= ease(start[:, 2], 141, 128)[:, None]  # the collar stays put, or it tears
+        moved *= ease(start[:, 2], 146, 137)[:, None]  # the top of the collar stays put, to fit his neck
     else:  # stiff things move in one piece
         middle = start.reshape(-1, 8, 3).mean(1)
         moved = np.repeat(heavy.snap(middle, plain.sample(middle)[0]) - middle, 8, axis=0)
@@ -425,7 +472,8 @@ parts = [
 ]
 parts.append(low_sling)
 low_sling.name = low_sling.data.name = "rifle-strap"
-parts[-2].data.set_sharp_from_angle(angle=math.radians(50))
+for hard in (parts[2], parts[-2]):  # steel and leather keep their edges
+    hard.data.set_sharp_from_angle(angle=math.radians(50))
 for part in parts:
     part["smooth"] = True
     kit.wear(rig, part)

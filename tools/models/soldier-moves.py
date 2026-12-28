@@ -24,6 +24,7 @@ from skeleton import BOLT, SLUNG, out, rifle_at
 WALK, RUN = 1.25, 3.4
 # How far the hips turn and tip with each step, in degrees. The upper body undoes this.
 HIP_TURN, HIP_TIP = 3, 1.2
+SLOPE = 8  # degrees his shoulders hang below how he was built
 SIDES = (("_l", 1), ("_r", -1))
 LEGS = ["hips", *(bone + end for bone in ("thigh", "shin", "foot", "toe") for end, _ in SIDES)]
 
@@ -52,8 +53,9 @@ def ball_to_ankle(pitch):
     return f * math.cos(a) + z * math.sin(a), -f * math.sin(a) + z * math.cos(a)
 
 
-def leg(end, ball, pitch, hip_drop, flat_toe):
-    """`ball` is (forward, up) of the ball of the foot, in centimetres on the ground."""
+def leg(end, ball, pitch, hip_drop, flat_toe, across=0.0):
+    """`ball` is (forward, up) of the ball of the foot, in centimetres on the ground.
+    `across` puts the foot that far to his left of where it hangs from the hip."""
     hip, knee, ankle = (JOINTS[n] for n in ("thigh", "shin", "foot"))
     a, b = (knee[1] - hip[1], knee[2] - hip[2]), (ankle[1] - knee[1], ankle[2] - knee[2])
     upper, lower = math.hypot(*a), math.hypot(*b)
@@ -67,22 +69,26 @@ def leg(end, ball, pitch, hip_drop, flat_toe):
     shin = math.atan2(tf - kf, -(tz - kz))
     turn_thigh = -math.degrees(thigh - math.atan2(a[0], -a[1]))
     turn_shin = -math.degrees(shin - math.atan2(b[0], -b[1]))
-    kit.turn(rig, "thigh" + end, x=turn_thigh)
+    roll = -math.degrees(math.atan2(across, -z))
+    kit.turn(rig, "thigh" + end, x=turn_thigh, y=roll)
     kit.turn(rig, "shin" + end, x=turn_shin - turn_thigh)
-    kit.turn(rig, "foot" + end, x=pitch - turn_shin)
+    kit.turn(rig, "foot" + end, x=pitch - turn_shin, y=-roll)
     kit.turn(rig, "toe" + end, x=-max(pitch, 0) * flat_toe)
 
 
-def hips(drop, x=0, y=0, z=0):
+def hips(drop, x=0, y=0, z=0, shift=0.0):
+    """`shift` moves them to his left, in centimetres."""
     kit.turn(rig, "hips", x, y, z)
     bone = rig.pose.bones["hips"]
-    bone.location = bone.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, -drop / 100))
+    bone.location = bone.bone.matrix_local.to_3x3().inverted() @ Vector((shift / 100, 0, -drop / 100))
 
 
-def gait(t, speed, period, stance, ahead, push, lift, drop, bob):
-    """One moment of walking or running. The planted foot moves back exactly as fast as he goes."""
+def gait(t, speed, period, stance, ahead, push, lift, drop, bob, sway, inset):
+    """One moment of walking or running. The planted foot moves back exactly as fast as he goes.
+    His hips `sway` over the foot that carries him, and the feet land `inset` nearer the middle."""
     low = drop + bob * math.cos(4 * math.pi * (t - 0.02))
-    hips(low, y=HIP_TIP * wave(t, 0.05), z=-HIP_TURN * math.cos(2 * math.pi * t))
+    shift = sway * wave(t, -stance / 2 + 0.25)
+    hips(low, y=HIP_TIP * wave(t, 0.05), z=-HIP_TURN * math.cos(2 * math.pi * t), shift=shift)
     travel = speed * 100 * period * stance
     for end, sign in SIDES:
         p = (t if sign > 0 else t + 0.5) % 1
@@ -98,16 +104,18 @@ def gait(t, speed, period, stance, ahead, push, lift, drop, bob):
             pitch = push * (1 - smooth(s / 0.55)) - 14 * smooth((s - 0.5) / 0.5)
             z = 3.0 + lift * math.sin(math.pi * s ** 0.8)
             toe = 1 - smooth(s / 0.3)
-        leg(end, (f, z + math.radians(max(-pitch, 0)) * 16), pitch, low, toe)
+        leg(end, (f, z + math.radians(max(-pitch, 0)) * 16), pitch, low, toe, -inset * sign - shift)
 
 
 # --- upper body: say which way the arms point ---
 
 def arm(end, sign, upper, fore, curl=20, point=False, roll=0):
     """Directions as (outwards, forwards, up), seen from the chest. `curl` closes the hand,
-    `roll` turns the palm inwards."""
+    `roll` turns the palm inwards. Set the shoulders first: the arm allows for them."""
+    seen = carried("shoulder" + end).to_3x3().inverted()
+
     def way(v):
-        return Vector((v[0] * sign, -v[1], v[2])).normalized()
+        return seen @ Vector((v[0] * sign, -v[1], v[2])).normalized()
     rest = {name: (rig.data.bones[name + end].tail_local - rig.data.bones[name + end].head_local).normalized()
             for name in ("upperarm", "forearm")}
     first = rest["upperarm"].rotation_difference(way(upper)).to_matrix()
@@ -143,9 +151,10 @@ def stride_trunk(t, turn, lean, head):
     trunk(lean=lean, twist=twist, tilt=-HIP_TIP * wave(t, 0.05), head=head, head_turn=HIP_TURN * beat)
 
 
-def shoulders(up=0):
+def shoulders(up=0, roll=0):
+    """They slope when he is at ease. `up` lifts both, and `roll` lifts his left and drops his right."""
     for end, sign in SIDES:
-        kit.turn(rig, "shoulder" + end, y=sign * (3 - up))
+        kit.turn(rig, "shoulder" + end, y=sign * (SLOPE - up - roll * sign))
 
 
 # --- the animations ---
@@ -163,10 +172,30 @@ def record(name, seconds, bones, pose, step=2):
                 rig.pose.bones[bone].keyframe_insert("location", frame=frame)
 
 
+def between_holds(t, *moments):
+    """Goes from one value to the next around each (time, value, seconds it takes), and round again."""
+    value = moments[-1][1]
+    for when, target, taken in moments:
+        value += (target - value) * smooth((t - when) / taken + 0.5)
+    return value
+
+
 def stand(t):
-    hips(1.0 + 0.3 * wave(t), y=0.8 * wave(t))
+    """Stands on one leg, then the other, with the idle knee loose."""
+    side = between_holds(t, (0.08, 1, 0.14), (0.62, -1, 0.12))  # 1 is on his left leg
+    low = 1.2 + 0.5 * (1 - side * side)
+    hips(low, y=-1.6 * side, z=1.5 * side, shift=2.6 * side)
     for end, sign in SIDES:
-        leg(end, (11.0 + sign * 2, 3.0), 0, 1.0 + 0.3 * wave(t), 0)
+        idle = max(-side * sign, 0)
+        leg(end, (11.0 + sign * 2, 3.0), 0, low + 1.3 * idle, 0, -2.6 * side)
+
+
+def brace(t):
+    """Feet apart, the left one forward and his knees a little bent: steady enough to shoot from."""
+    low = 4.0 + 0.3 * wave(t)
+    hips(low, y=0.5 * wave(t))
+    leg("_l", (30.0, 3.0), 0, low, 0, 3.0)
+    leg("_r", (-6.0, 3.0), 0, low, 0, -4.0)
 
 
 def turning(t):
@@ -177,20 +206,25 @@ def turning(t):
 
 
 def calm(t):
+    """A sentry with time on his hands: he breathes, looks about, and hunches against the cold."""
     breath = wave(t * 2 % 1)
-    trunk(lean=3 - breath * 0.8, tilt=wave(t) * 0.8, head=breath * 0.6)
-    shoulders(breath)
+    look = between_holds(t, (0.1, 13, 0.1), (0.36, 0, 0.1), (0.52, -11, 0.09), (0.84, 0, 0.12))
+    nod = between_holds(t, (0.36, 0, 0.1), (0.52, 2, 0.1), (0.66, 5, 0.06), (0.86, 0, 0.1))
+    hunch = smooth((t - 0.62) / 0.05) * (1 - smooth((t - 0.7) / 0.1))
+    trunk(lean=3 - breath * 0.8 + hunch, twist=look * 0.12, tilt=wave(t) * 0.8, head=breath * 0.6 + nod, head_turn=look)
+    shoulders(breath + 5 * hunch)
     for end, sign in SIDES:
-        arm(end, sign, (0.16, -0.06, -1), (0.08, 0.24 + 0.02 * breath, -1))
+        arm(end, sign, (0.13 - 0.03 * hunch, -0.05, -1), (0.06, 0.2 + 0.02 * breath + 0.1 * hunch, -1), curl=22 + 30 * hunch)
 
 
 def walk_arms(t):
-    swing = -math.cos(2 * math.pi * t)  # against the leg on the same side
-    stride_trunk(t, 1.5, lean=4, head=wave(t * 2 % 1) * 0.5)
-    shoulders()
+    """Loose arms: each swings against the leg on its side, the elbow giving as it comes forward."""
+    stride_trunk(t, 3, lean=5, head=wave(t * 2 % 1) * 0.8)
+    shoulders(roll=-1.5 * math.cos(2 * math.pi * t))
     for end, sign in SIDES:
-        s = swing * sign
-        arm(end, sign, (0.17, 0.34 * s - 0.04, -1), (0.06, 0.36 * s + 0.3, -1))
+        s = -math.cos(2 * math.pi * t) * sign
+        late = -math.cos(2 * math.pi * (t - 0.07)) * sign  # the forearm follows a moment later
+        arm(end, sign, (0.14, 0.36 * s - 0.05, -1), (0.03 - 0.05 * max(late, 0), 0.42 * late + 0.28 + 0.2 * max(late, 0), -1), curl=26)
 
 
 def run_arms(t):
@@ -206,15 +240,6 @@ def run_arms(t):
             (-0.14 - 0.16 * late, math.sin(fore), -math.cos(fore)), curl=72, roll=45)
 
 
-def suspicious(t):
-    """Leans in to look, one hand by the belt and the other held out from his side."""
-    breath = wave(t * 2 % 1)
-    trunk(lean=13 + breath, twist=7, tilt=3 * wave(t), head=7 + 2 * wave(t))
-    shoulders(5)
-    arm("_l", 1, (0.45, 0.05, -1), (0.3, 0.75, -0.8), curl=8)
-    arm("_r", -1, (0.42, -0.25, -1), (-0.55, 0.75, -0.25), curl=35)
-
-
 def alert(t):
     """Points at the intruder and shouts, thrusting his arm twice per round."""
     push = abs(wave(t)) ** 0.7
@@ -222,14 +247,6 @@ def alert(t):
     shoulders(6)
     arm("_r", -1, (0.05, 1, -0.12 + 0.12 * push), (-0.05, 1, 0.12 * push + 0.1 * (1 - push)), curl=62, point=True)
     arm("_l", 1, (0.6, -0.2, -0.9), (0.35, 0.7, -0.5), curl=55)
-
-
-def search(t):
-    """Low and tense, swinging from side to side."""
-    trunk(lean=12, twist=20 * wave(t), tilt=2 * wave(t, 0.25), head=4, head_turn=22 * wave(t, 0.08))
-    shoulders(5)
-    for end, sign in SIDES:
-        arm(end, sign, (0.42, 0.12, -1), (0.12, 0.95, -0.42), curl=28)
 
 
 # --- with the rifle in his hands: say where the rifle is, and the arms follow ---
@@ -273,6 +290,32 @@ def reach(end, sign, wrist, hand, elbow, curl, index=None):
     kit.set_turn(rig, "forearm" + end, a.inverted() @ b)
     kit.set_turn(rig, "hand" + end, b.inverted() @ c)
     close(end, curl, index)
+
+
+def on_sling(sway=0.0):
+    """His right hand takes hold of the rifle's sling where it crosses his chest."""
+    chest = carried("spine", "chest")
+    fingers, palm = Vector(out((0.62, 0.1, 0.78))), Vector(out((0.15, -1, 0.1)))
+    wrist = chest @ Vector(out((-5.5 + sway, 16.0, 125.5)))
+    reach("_r", -1, wrist, chest.to_3x3() @ frame_of(fingers, palm), (0.75, -0.35, -1), 58, 50)
+
+
+def suspicious(t):
+    """Stops and peers, his head pushed forward, and a hand goes to the sling of his rifle."""
+    breath = wave(t * 2 % 1)
+    peer = wave(t)
+    trunk(lean=11 + breath, twist=5 + 2 * peer, tilt=1.5 * peer, head=5 + 2 * peer, head_turn=4 * wave(t, 0.2))
+    shoulders(4, roll=-2)
+    arm("_l", 1, (0.3, 0.02, -1), (0.2, 0.55, -1), curl=14)
+    on_sling(0.4 * breath)
+
+
+def search(t):
+    """Low and tense, a hand on the sling, turning from side to side to look."""
+    trunk(lean=13, twist=18 * wave(t), tilt=2 * wave(t, 0.25), head=4, head_turn=24 * wave(t, 0.08))
+    shoulders(5)
+    arm("_l", 1, (0.4, 0.1, -1), (0.2, 0.85, -0.6), curl=30)
+    on_sling()
 
 
 def put_rifle(place, lift=0.0, back=0.0):
@@ -392,9 +435,9 @@ def fire(t):
 def hanging(end, sign):
     """Where a hand is when he stands calmly."""
     start = rig.data.bones["upperarm" + end].head_local
-    upper, fore = (Vector((x * sign, -f, z)).normalized() for x, f, z in ((0.16, -0.06, -1), (0.08, 0.24, -1)))
+    upper, fore = (Vector((x * sign, -f, z)).normalized() for x, f, z in ((0.13, -0.05, -1), (0.06, 0.2, -1)))
     wrist = start + upper * rig.data.bones["upperarm" + end].length + fore * rig.data.bones["forearm" + end].length
-    moved = carried("spine", "chest")
+    moved = carried("spine", "chest", "shoulder" + end)
     return moved @ wrist, moved.to_3x3() @ frame_of(fore, Vector((-sign, 0, 0)))
 
 
@@ -544,11 +587,12 @@ FALLS = {
 }
 
 WALK_TIME, RUN_TIME = 1.0, 0.667
-record("legs-stand", 4, LEGS, stand)
+record("legs-stand", 9, LEGS, stand)
+record("legs-brace", 4, LEGS, brace)
 record("legs-turn", 0.8, LEGS, turning)
-record("legs-walk", WALK_TIME, LEGS, lambda t: gait(t, WALK, 1.0, 0.62, 40, 42, 8, 3.6, 0.9))
-record("legs-run", RUN_TIME, LEGS, lambda t: gait(t, RUN, 20 / 30, 0.36, 34, 55, 24, 8.5, -2.2))
-record("body-calm", 5, UPPER, calm)
+record("legs-walk", WALK_TIME, LEGS, lambda t: gait(t, WALK, 1.0, 0.62, 40, 42, 8, 3.6, 0.9, 1.8, 2.5))
+record("legs-run", RUN_TIME, LEGS, lambda t: gait(t, RUN, 20 / 30, 0.36, 34, 55, 24, 8.5, -2.2, 0.8, 4.0))
+record("body-calm", 11, UPPER, calm)
 record("body-walk", WALK_TIME, UPPER, walk_arms)
 record("body-run", RUN_TIME, UPPER, run_arms)
 record("body-suspicious", 4, UPPER, suspicious)
