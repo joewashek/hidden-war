@@ -8,17 +8,14 @@ development can produce a full game rather than a single-scene demo.
 The repo began as a playground for reusable three.js code, and that playground
 is now the game's test bench.
 
-## Current goal: prove the look
-Before building the real first mission, prove that the game's art and effects can be
-made for three.js. Follow `docs/roadmap.md`, one step at a time, each in its own test
-scene, and tick items off there as they are done. A step is finished when the user
-agrees it meets its pass mark.
-
-## Next goal: Vemork
+## Current goal: Vemork
 The first mission is the February 1943 raid on the heavy water plant at Vemork,
-Norway (Operation Gunnerside). Grey-box tests already exist for its terrain, the
-first-person controller, one patrolling guard and one objective. Don't build the real
-map until the roadmap's proof scene convinces the user.
+Norway (Operation Gunnerside). Follow `docs/vemork-plan.md`, one step at a time, and
+tick items off there as they are done. A step is finished when the user agrees it meets
+its pass mark. Don't make final art for the map until the grey-box mission is fun to play.
+
+The look is proven: every step of `docs/roadmap.md` has passed. It stays as the record of
+how the art and effects were made.
 
 Don't start other missions, or build systems only they would need, until Vemork is
 fun to play.
@@ -50,7 +47,8 @@ References: *Medal of Honor: Allied Assault*, *Hidden & Dangerous 2*.
   default-exports `defineScene({...})` and appears in the sidebar automatically.
 - `src/playground/`: only the shell that hosts the test scenes. Keep it small.
 - `docs/missions/`: sourced research for each mission.
-- `docs/roadmap.md`: the art and effects steps we are working through.
+- `docs/vemork-plan.md`: the steps for building the first mission.
+- `docs/roadmap.md`: the finished art and effects steps, and how each was made.
 - `tools/models/`: Blender scripts that build the models. See "Models" below.
 - `docs/ideas.md`: ideas for later. Add to it, but don't build from it unless asked.
 

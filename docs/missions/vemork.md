@@ -173,8 +173,65 @@ the shoulder isn't documented at Vemork, where they came in by the tunnel and a 
 **Don't copy from the present-day site:** the 1971 power station inside the
 mountain [Wv], the modern cellar exhibition building, and today's roads and trees.
 
-*Unknown:* floor count, floor plans, guardhouse position, fence line, exact path of
-the railway, and river flow in 1943.
+*Unknown:* floor plans, guardhouse position, fence line, how the railway
+ran inside the yard, and river flow in 1943.
+
+### What the ground still shows
+Looked for in our height data on 29 December 2026. All of it is *derived*, from a modern survey.
+
+- **Railway bed:** a narrow level shelf runs along the south side of the valley from the plant to the edge of our
+  terrain, about 2 km. It falls about 54 in 1,000; the railway's published gradient is 56 [L]. That match is why
+  we take it for the railway. `node tools/build-vemork-railway.mjs` traces it into `vemork-railway.json`. Closer
+  than about 170 m to the plant the ground is levelled, and the line can't be told from the yard.
+- **Final halt:** 500 m from the plant is near (475, -174) on that line in scene metres, if [H]'s distance
+  was measured from the plant itself.
+- **Pipes:** a straight trench comes down the hill to the plant between about x = -50 and x = -15.
+- **Power station:** the survey removes buildings and leaves a smooth patch. The largest is about 110 m x 30 m,
+  around (0, -5), at the foot of the pipes, so it is probably the power station. *Inferred, not confirmed.*
+- **Bridge:** two dead-end roads face each other across the gorge at x = 225. Both ends are at 481 m, about 95 m apart and
+  65 m above the river. The 1911 photo [F6] has the power station up to the right, which fits. *Inferred.*
+- **Hydrogen factory:** the slope it was built into, falling about 13 m between z = -35 and z = -75, is still there.
+
+### What the pictures show
+Seen on 29 December 2026. They are kept in `data/raw/vemork/`, which git ignores. **For reference only:** they are
+copyrighted or their rights are unknown, so none may go into the game or the repository.
+
+- **Which way they look:** the general views [F1] [F4] [F5] look south across the gorge, so east is on the left.
+- **Hydrogen factory:** a long pale block with its long side to the gorge: six open floors over a closed ground
+  floor, with bands of windows, a low top storey, and a tall tower at each end on the side away from the gorge [F1] [F2] [F3].
+  The British file calls it 7-storey [F4]. Its west end is close to the cliff [F3].
+- **Built into a slope:** the yard is at the level of the 2nd floor. The ground floor, with the "concentrating plant" (the
+  heavy water), opens onto the lower ground on the gorge side [F0].
+- **Planned ways in** [F0]: from the yard, a "door leading to staircase and down to 2, 1 and ground floor", and doors lower down.
+  The railway runs to a door in an annex of the power station, marked "unlocked door" (hard to read).
+- **Power station:** behind the factory, longer than it to the east, with a domed tower and tall arched windows [F1] [F3].
+- **East of the factory:** a gas cleaning building and round tanks, on lower ground. A road climbs past the east
+  tower to the yard, and houses stand below, on the gorge side [F1] [F2] [F5].
+- **Crossing:** the raiders crossed the gorge *east* of the plant. The caption of [F2] says behind the photographer, who looks west.
+- **Bridge:** a narrow suspension bridge between steel lattice towers, landing on a cliff [F6].
+- **Cells after the blast:** torn open near the bottom, with the metal curled outwards [F7].
+- **Fence:** a light post fence by the tanks [F3], before the war. Not evidence for the German one.
+- *Disputed:* [C] gives 99 m x 40 m. The end wall looks shallower in [F2] and [F3], so the plan uses 28 m, our estimate.
+- *Not used:* the National Archives picture of air defences shows balloons over a lake and a dam, not the plant.
+  The museum's picture of the cellar today shows bare board-marked concrete, after the Germans' rebuilding.
+
+Pictures: [F0] sketch, https://www.pbs.org/wgbh/nova/hydro/resi-02.html. [F1] 1930,
+https://www.pbs.org/wgbh/nova/hydro/resi-01.html. [F2] inauguration, https://www.pbs.org/wgbh/nova/hydro/resi-03.html.
+[F3] night view in snow, said to be pre-war, source not recorded. [F4] National Archives, DEFE 2/677 (reference from a
+search summary), https://images.nationalarchives.gov.uk/asset/1240 and /1241. [F5] winter view, source not recorded.
+[F6] bridge, marked 29-8-11, from Alamy. [F7] PBS NOVA, page not recorded.
+
+### Site plan
+`node tools/build-vemork-plan.mjs` draws `vemork-plan-site.svg` and `vemork-plan-yard.svg`. Change positions in that script.
+
+- **Measured on the ground:** the railway outside the yard, the pipes.
+- **Worked out** from pictures, sketch and ground, probably right within 10-20 m: both main buildings, the gas buildings, the bridge
+  and its road, the road past the factory, the end of the railway, and the final halt. The cell room is in the east corner [E].
+- **Made up:** the places of the fence, both gates, guardhouse, bridge guards, tunnel opening, window, basement door, floodlights,
+  machine gun and mines. Sources say these existed, not where. The lower gate sits on the lower road because [M]
+  puts it about 30 ft below the other.
+- **Made up:** the exact crossing and climb. Of the straight lines tried up to the railway east of the bridge, this is the least steep:
+  about 210 m long, 120 m up, at most about 43°. It meets the railway some 370 m before the final halt.
 
 ## How much water was in the river
 
@@ -282,7 +339,8 @@ the bed is; only the water running over the ice is documented [H].
 2. Photos and plans of the hydrogen factory, from the museum (NIA). Ask about reuse:
    its images are copyrighted.
 3. The 3D walkthrough of the plant by Sindre Arnkværn, Telemark County Council [A].
-4. A 1940s map or aerial photo for the railway, fence and guardhouse.
+4. A 1940s map or aerial photo for the fence, guardhouse and railway yard.
+5. Where the night view [F3] and winter view [F5] come from, and when they were taken.
 
 ## Questions for *The Winter Fortress* (Neal Bascomb)
 
@@ -331,6 +389,9 @@ check the page itself before quoting or relying on a fine detail.
 - [R2] Hydro, "'Dry' river flows again", 2008:
   https://www.hydro.com/en/global/media/news/2008/dry-river-flows-again/ (read as a search summary, not the page
   itself; it does not say which stretch, so check before relying on it)
+- [L] Lokalhistoriewiki, "Rjukanbanen": https://lokalhistoriewiki.no/wiki/Rjukanbanen, and the heritage documentation
+  above. The siding to Vemork was about 5 km long with a gradient of 56 in 1,000 (read as a search summary, which
+  doesn't say which of the two gives the gradient)
 - [S] *Store norske leksikon*: https://snl.no/tungtvannsaksjonene (read as a search
   summary, not the page itself; check before relying on it)
 
