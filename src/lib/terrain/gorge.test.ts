@@ -40,6 +40,27 @@ describe('CliffFaces', () => {
       }
     }
   });
+
+  it('keeps the eyes in front of the rock, wherever someone walks or slides', () => {
+    cliffs.update(new Vector3(318, field.heightAt(318, -266), -266), Infinity);
+    let moved = 0;
+    let inside = 0;
+    for (let x = 270; x < 370; x += 2.3) {
+      for (let z = -310; z < -230; z += 2.3) {
+        const eye = new Vector3(x, field.heightAt(x, z) + 1.7, z);
+        const before = eye.clone();
+        cliffs.clearView(eye, 0.2);
+        if (eye.distanceTo(before) < 0.01) continue;
+        moved++;
+        // Once out, nothing is left to do
+        const again = eye.clone();
+        cliffs.clearView(again, 0.19);
+        if (again.distanceTo(eye) > 0.05) inside++;
+      }
+    }
+    expect(moved).toBeGreaterThan(50);
+    expect(inside / moved).toBeLessThan(0.02);
+  });
 });
 
 describe('River', () => {

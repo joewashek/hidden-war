@@ -20,4 +20,7 @@ const RULES: Readonly<Record<string, PlantRule>> = {
   log: { ...ROCK, width: 0.36, top: 0.37 }, // the trunk, without the broken branches
 };
 
+/** Whether the player's eyes have to be kept out of its wood or stone as drawn, which can lean out over what stops the body. */
+export const blocksView = (name: string): boolean => /^(body|trunk)$/.test(plantRule(name)?.solid ?? '');
+
 export const plantRule = (name: string): PlantRule | undefined => RULES[name.replace(/-\d+$/, '')];

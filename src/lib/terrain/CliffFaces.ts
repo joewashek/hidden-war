@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, Vector3, type Material } from 'three';
 import type { Area } from '../nature/scatter';
+import { DEEPEST, keepOutside } from '../player/keepOutside';
 import type { HeightField } from './HeightField';
 
 export interface CliffFacesOptions {
@@ -18,6 +19,8 @@ const CHUNK = 48; // metres
 const LONGEST = 1.15; // metres, of the edges of its triangles
 const LEDGE = 3.4; // metres from one ledge to the next, about
 const BULGE = 1.1;
+const CELL = 2; // metres, of the squares its triangles are sorted into
+const LEAN = 2.5; // metres each side over which the way out of a face is measured
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (t: number) => Math.min(Math.max(t, 0), 1);
@@ -39,12 +42,13 @@ function lumps(x: number, y: number, z: number): number {
  * They follow the ground, so what is documented about its shape still holds. Call `update()` every frame.
  */
 export class CliffFaces extends Group {
-  private readonly chunks: { x: number; z: number; y: number; mesh?: Mesh<BufferGeometry, Material> }[] = [];
+  private readonly chunks: { x: number; z: number; y: number; mesh?: Mesh<BufferGeometry, Material>; cells?: Map<string, number[]> }[] = [];
   private readonly material: Material;
   private readonly from: number;
   private readonly full: number;
   private readonly reach: number;
   private readonly normal = new Vector3();
+  private readonly out = new Vector3();
 
   constructor(private readonly field: HeightField, options: CliffFacesOptions) {
     super();
@@ -80,7 +84,7 @@ export class CliffFaces extends Group {
       else if (chunk.mesh && away > this.reach * 1.2) {
         chunk.mesh.geometry.dispose();
         this.remove(chunk.mesh);
-        chunk.mesh = undefined;
+        chunk.mesh = chunk.cells = undefined;
       }
     }
     if (missing.length === 0) return;
@@ -120,6 +124,33 @@ export class CliffFaces extends Group {
     if (length < 0.1) return;
     position.x += (pushX / length) * 0.06;
     position.z += (pushZ / length) * 0.06;
+  };
+
+  /**
+   * Keeps the eyes out of the rock, which stands out further than the ground that people walk and slide on.
+   * Fits the first-person controller's `clearView`.
+   */
+  readonly clearView = (eye: Vector3, clear: number): void => {
+    const { field, out } = this;
+    const { x, z } = eye;
+    out.set(field.heightAt(x - LEAN, z) - field.heightAt(x + LEAN, z), 0, field.heightAt(x, z - LEAN) - field.heightAt(x, z + LEAN));
+    if (out.lengthSq() < 1e-6) return;
+    out.normalize();
+    const reach = DEEPEST + clear;
+    const corners: number[] = [];
+    for (const chunk of this.chunks) {
+      // The rock leans out of its own square
+      if (!chunk.mesh || x < chunk.x - reach || x > chunk.x + CHUNK + reach || z < chunk.z - reach || z > chunk.z + CHUNK + reach) continue;
+      chunk.cells ??= sorted(chunk.mesh.geometry);
+      corners.length = 0;
+      const [endX, endZ] = [x + out.x * DEEPEST, z + out.z * DEEPEST];
+      for (let column = Math.floor((Math.min(x, endX) - clear) / CELL); column <= (Math.max(x, endX) + clear) / CELL; column++) {
+        for (let row = Math.floor((Math.min(z, endZ) - clear) / CELL); row <= (Math.max(z, endZ) + clear) / CELL; row++) {
+          for (const corner of chunk.cells.get(`${column} ${row}`) ?? []) corners.push(corner);
+        }
+      }
+      if (corners.length > 0) keepOutside(eye, out, clear, chunk.mesh.geometry, corners);
+    }
   };
 
   dispose(): void {
@@ -246,4 +277,21 @@ export class CliffFaces extends Group {
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   }
+}
+
+/** The corners of its triangles by the squares they touch, seen from above. */
+function sorted({ index, attributes: { position } }: BufferGeometry): Map<string, number[]> {
+  const cells = new Map<string, number[]>();
+  for (let i = 0; i < index!.count; i += 3) {
+    const [a, b, c] = [index!.getX(i), index!.getX(i + 1), index!.getX(i + 2)];
+    const [xs, zs] = [[a, b, c].map((v) => position!.getX(v) / CELL), [a, b, c].map((v) => position!.getZ(v) / CELL)];
+    for (let column = Math.floor(Math.min(...xs)); column <= Math.max(...xs); column++) {
+      for (let row = Math.floor(Math.min(...zs)); row <= Math.max(...zs); row++) {
+        const cell = cells.get(`${column} ${row}`);
+        if (cell) cell.push(a, b, c);
+        else cells.set(`${column} ${row}`, [a, b, c]);
+      }
+    }
+  }
+  return cells;
 }

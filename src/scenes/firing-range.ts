@@ -3,6 +3,7 @@ import { AmbientLoop } from '@lib/audio/AmbientLoop';
 import { SoundPlayer } from '@lib/audio/SoundPlayer';
 import { CloudySky } from '@lib/effects/CloudySky';
 import { plantObstacles } from '@lib/nature/plantObstacles';
+import { plantSurfaces } from '@lib/nature/plantSurfaces';
 import { Planting, type Spot } from '@lib/nature/Planting';
 import { disposePlants, loadPlants } from '@lib/nature/plantModels';
 import { scatter } from '@lib/nature/scatter';
@@ -29,7 +30,7 @@ import { Gunfire } from '../game/gunfire/Gunfire';
 import { HitSounds } from '../game/gunfire/HitSounds';
 import { ReturnFire } from '../game/gunfire/ReturnFire';
 import type { Surface } from '../game/gunfire/surfaces';
-import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
+import { blocksView, BUSH_SPEED, plantRule } from '../game/nature/plantRules';
 import { Finishes } from '../game/places/textures';
 import { PlayerSteps } from '../game/player/steps';
 import { SoldierModel } from '../game/soldier/Soldier';
@@ -169,7 +170,7 @@ export default defineScene({
     blocksSight = sightBlocker(things, field);
     const blocks = boxObstacles([...things, ...men.map(({ space }) => space)]);
     const player = new FirstPersonController(camera, renderer.domElement, field, {
-      limit: 80, slowdown: trunks.slowdown,
+      limit: 80, slowdown: trunks.slowdown, clearView: plantSurfaces(spots, models, blocksView),
       obstacles: (position, radius) => {
         trunks.resolve(position, radius);
         blocks(position, radius);

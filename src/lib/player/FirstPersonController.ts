@@ -2,6 +2,7 @@ import { Vector3, type PerspectiveCamera } from 'three';
 import {
   CharacterMotor, DEFAULT_MOTOR_SETTINGS, type Ground, type MotorLimits, type MotorSettings, type Stance,
 } from './CharacterMotor';
+import type { ViewClearer } from './keepOutside';
 import { StepCycle } from './StepCycle';
 
 export interface FirstPersonOptions extends MotorLimits {
@@ -12,10 +13,14 @@ export interface FirstPersonOptions extends MotorLimits {
   sensitivity?: number;
   /** Metres the view moves up and down while walking. 0 turns it off. */
   headBob?: number;
+  /** Keeps the eyes out of things that bulge further than what stops the body, such as rocks. */
+  clearView?: ViewClearer;
 }
 
 const MAX_PITCH = (89 * Math.PI) / 180;
 const LANDING_DIP = { perMetre: 0.08, most: 0.7 }; // metres the view sinks for each metre fallen
+const VIEW_RETURNS = 8; // how quickly the eyes go back over the feet once nothing is in the way, per second
+const VIEW_MARGIN = 0.04; // metres, on top of what the camera cuts away
 const KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyC', 'Space',
@@ -43,6 +48,9 @@ export class FirstPersonController {
   private eyeHeight: number;
   private readonly steps = new StepCycle();
   private bobAmount = 0;
+  private readonly clearView?: ViewClearer;
+  /** How far the eyes are from their place over the feet, to stay out of things. */
+  private readonly aside = new Vector3();
   private yaw = 0;
   private pitch = 0;
 
@@ -56,6 +64,7 @@ export class FirstPersonController {
     this.eyeHeights = { standing: 1.7, crouching: 1, prone: 0.35, ...options.eyeHeights };
     this.sensitivity = options.sensitivity ?? 0.002;
     this.headBob = options.headBob ?? 0.025;
+    this.clearView = options.clearView;
     this.eyeHeight = this.eyeHeights.standing;
 
     const { signal } = this.listeners;
@@ -116,6 +125,7 @@ export class FirstPersonController {
     this.stance = 'standing';
     this.eyeHeight = this.eyeHeights.standing;
     this.bobAmount = 0;
+    this.aside.set(0, 0, 0);
     const from = this.motor.position;
     const dx = lookAt.x - from.x;
     const dz = lookAt.z - from.z;
@@ -152,6 +162,7 @@ export class FirstPersonController {
       this.onStep?.('land');
     } else if (walking && this.steps.advance(speed, delta)) this.onStep?.('step');
     this.bobAmount += ((walking ? 1 : 0) - this.bobAmount) * ease(8);
+    this.aside.multiplyScalar(1 - ease(VIEW_RETURNS));
     this.applyToCamera();
   }
 
@@ -166,8 +177,17 @@ export class FirstPersonController {
 
   private applyToCamera(): void {
     const bob = -Math.cos(this.steps.phase * 2 * Math.PI) * this.headBob * this.bobAmount;
-    this.camera.position.copy(this.motor.position);
-    this.camera.position.y += this.eyeHeight + bob;
+    const { camera, aside } = this;
+    camera.position.copy(this.motor.position);
+    camera.position.y += this.eyeHeight + bob;
+    if (this.clearView) {
+      const { x, y, z } = camera.position;
+      // The corners of the picture are where the camera cuts furthest ahead
+      const up = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
+      camera.position.add(aside);
+      this.clearView(camera.position, camera.near * Math.hypot(1, up, up * camera.aspect) + VIEW_MARGIN);
+      aside.set(camera.position.x - x, camera.position.y - y, camera.position.z - z);
+    }
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 }
