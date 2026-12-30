@@ -24,18 +24,21 @@ played in plain blocks first, and final art waits until step 3 has passed.
       made up.
 
 **Pass:** nothing on the plan is unmarked, and you agree with what we made up.
-**Status:** drawn, 29 December 2026, and waiting for your verdict. See `docs/missions/vemork-plan-site.svg` and
+**Status:** passed, 29 December 2026. See `docs/missions/vemork-plan-site.svg` and
 `vemork-plan-yard.svg`, and "Site plan" in `docs/missions/vemork.md`.
 
 ### 2. The whole mission in grey boxes
 Plain blocks on the real terrain, in one scene.
-- [ ] Gorge descent and river.
-- [ ] Climb to the railway.
-- [ ] Railway approach, fence and gate.
-- [ ] Plant: guards, a way in, the cell room.
-- [ ] Charges, fuse and escape.
+- [x] Gorge descent and river.
+- [x] Climb to the railway.
+- [x] Railway approach, fence and gate.
+- [x] Plant: guards, a way in, the cell room.
+- [x] Charges, fuse and escape.
 
 **Pass:** it can be played from start to finish without help.
+**Status:** built, 29 December 2026, and waiting for your verdict: the "Vemork mission (grey box)" scene. Left out so far: the
+mines and machine gun do nothing, the lower gate stays locked, the bridge can't be crossed, and only 5 of about 15 men are there.
+It takes 15-20 ms on the graphics card in a window smaller than 1080p, over the 13 ms we aim for, as the woods scene does too.
 
 ### 3. Play and fix
 - [ ] Length of each stretch, the climb, sightlines, guard placement and how hard it is.

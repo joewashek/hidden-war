@@ -1,4 +1,4 @@
-import { Box3, CatmullRomCurve3, Color, DirectionalLight, Fog, HemisphereLight, Matrix4, Vector3 } from 'three';
+import { Box3, Color, DirectionalLight, Fog, HemisphereLight, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { AmbientLoop } from '@lib/audio/AmbientLoop';
 import { LineSound } from '@lib/audio/LineSound';
@@ -14,6 +14,7 @@ import { Snowfall } from '@lib/effects/Snowfall';
 import { Wind } from '@lib/effects/Wind';
 import { NavGrid } from '@lib/navigation/NavGrid';
 import { plantObstacles } from '@lib/nature/plantObstacles';
+import { plantSurfaces } from '@lib/nature/plantSurfaces';
 import { Planting } from '@lib/nature/Planting';
 import { disposePlants, loadPlants } from '@lib/nature/plantModels';
 import { boxObstacles, type BoxObstacle } from '@lib/player/boxObstacles';
@@ -34,12 +35,13 @@ import { BlastFeel } from '../game/blasts/BlastFeel';
 import { BLASTS } from '../game/blasts/blasts';
 import { Explosions } from '../game/blasts/Explosions';
 import { FuseSound } from '../game/blasts/FuseSound';
+import { fuseEnd, fusePath, LAID } from '../game/blasts/laidCharge';
 import { Guard } from '../game/Guard';
 import { Bullets } from '../game/gunfire/Bullets';
 import { Gunfire } from '../game/gunfire/Gunfire';
 import { HitSounds } from '../game/gunfire/HitSounds';
 import { ReturnFire } from '../game/gunfire/ReturnFire';
-import { BUSH_SPEED, plantRule } from '../game/nature/plantRules';
+import { blocksView, BUSH_SPEED, plantRule } from '../game/nature/plantRules';
 import { Falls, landingVolume } from '../game/player/Falls';
 import { Health } from '../game/player/Health';
 import { PlayerSteps } from '../game/player/steps';
@@ -58,7 +60,6 @@ import { weaponControls } from './viewer/weaponControls';
 const NIGHT = 0x0f1624;
 const GUNS = ['thompson', 'colt', 'knife'];
 const FUSE_SECONDS = 30;
-const FUSE_END = CHARGE.clone().add(new Vector3(0, 0.13, 0.17)); // held out for the match
 const SHADOWS = 42; // metres around the viewer
 const SHOT_HEARD = 90; // metres
 const THROUGH_WALLS = 0.35; // share of the distance at which something in the room is heard outside
@@ -133,7 +134,7 @@ export default defineScene({
     const surfaceAt = (x: number, z: number) => (onFloor(x, z) ? 'concrete' : 'snow');
     const walls = boxObstacles([...yard.obstacles, ...guards.map(({ space }) => space)]);
     const player = new FirstPersonController(camera, renderer.domElement, solidGround, {
-      limit: 66, slowdown: plants.slowdown,
+      limit: 66, slowdown: plants.slowdown, clearView: plantSurfaces(spots, models, blocksView),
       obstacles: (position, radius) => {
         plants.resolve(position, radius);
         walls(position, radius);
@@ -145,7 +146,7 @@ export default defineScene({
     charge.traverse((part) => (part.castShadow = part.receiveShadow = true));
     const explosions = new Explosions(solidGround);
     const fuse = new BurningFuse({
-      path: new CatmullRomCurve3([[0, 0.13, 0.17], [0.015, 0.095, 0.155], [0.09, 0.015, 0.12], [0.175, -0.05, 0.06], [0.2, -0.035, 0.025], [0.175, -0.005, 0.012]].map(([x, y, z]) => new Vector3(x, y, z).add(CHARGE))),
+      path: fusePath(CHARGE),
       seconds: FUSE_SECONDS, sparks: explosions.sparks, smoke: explosions.smoke,
     });
     const gunfire = new Gunfire({ ground: solidGround, isSoft: (x, z) => !underRoof(x, z) });
@@ -272,7 +273,7 @@ export default defineScene({
       const task = within();
       if (task === 'door') hands.start('shove', DOOR);
       if (task === 'charge') hands.start('placeCharge', CHARGE);
-      if (task === 'fuse') hands.start('lightFuse', FUSE_END);
+      if (task === 'fuse') hands.start('lightFuse', fuseEnd(CHARGE));
     };
     const keys = new AbortController();
     window.addEventListener('keydown', (event) => {
@@ -326,8 +327,8 @@ export default defineScene({
       for (const task of ready) raid.done(task);
       if (ready.includes('door')) openFor = 10;
       if (ready.includes('charge')) {
-        charge.position.copy(CHARGE).add(new Vector3(0, 0, 0.005));
-        charge.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(0, 1, 0), new Vector3(0, 0, 1), new Vector3(1, 0, 0)));
+        charge.position.copy(CHARGE).add(LAID.offset);
+        charge.quaternion.copy(LAID.turn);
         charge.visible = true;
         fuse.reset();
       }

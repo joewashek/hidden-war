@@ -5,7 +5,7 @@ import { Raid } from './Raid';
 
 const DT = 1 / 60;
 const calm: GuardView = { state: 'calm', sees: false, distance: 20 };
-const run = (raid: Raid, seconds: number, ...guards: GuardView[]) => {
+const run = <Task extends string>(raid: Raid<Task>, seconds: number, ...guards: GuardView[]) => {
   for (let i = 0; i < Math.round(seconds / DT); i++) raid.update(DT, guards);
 };
 
@@ -62,4 +62,18 @@ test('the third wound ends the raid, but not one that is over', () => {
   run(won, 6, calm);
   won.shot();
   expect(won.outcome).toBe('won');
+});
+
+test('a raid can have its own tasks, and be won only by getting away after the blast', () => {
+  const raid = new Raid({ tasks: ['gate', 'inside', 'fuse'], escape: true });
+  raid.done('inside');
+  expect(raid.next).toBe('fuse');
+  raid.done('fuse');
+  raid.escaped();
+  expect(raid.outcome).toBe('playing');
+  raid.blast(true);
+  run(raid, 60, calm);
+  expect(raid.outcome).toBe('playing');
+  raid.escaped();
+  expect(raid.outcome).toBe('won');
 });

@@ -12,6 +12,18 @@ export interface HeightFieldOptions {
   heightScale?: number;
 }
 
+/** A piece of ground to level, such as for a building. */
+export interface LevelArea {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Height it gets. */
+  level: number;
+  /** Metres outside it over which the ground goes back to what it was. */
+  margin: number;
+}
+
 const SHORE = 1.5; // metres from the edge of the water to the bed on one side and the top of the bank on the other
 const LEVEE = 4; // metres over which a filled bank runs out
 
@@ -94,6 +106,25 @@ export class HeightField {
       const t = Math.min(Math.max((away - half + SHORE) / (2 * SHORE), 0), 1);
       const shore = level - depth + t * 2 * depth - Math.max(away - half - SHORE, 0) * ((2 * depth) / LEVEE);
       samples[key] = (shore + Math.max(ground - shore, 0) * t * t - minHeight) / heightScale;
+    }
+    return new HeightField({ samples, size, spacing, minHeight, heightScale });
+  }
+
+  /** A copy with some areas made level, one after another. The rest stays as it was measured. */
+  withLevels(areas: readonly LevelArea[]): HeightField {
+    const { size, spacing, halfExtent, minHeight, heightScale } = this;
+    const samples = Float32Array.from(this.samples);
+    const at = (value: number) => (value + halfExtent) / spacing;
+    for (const { minX, maxX, minZ, maxZ, level, margin } of areas) {
+      for (let row = Math.max(Math.ceil(at(minZ - margin)), 0); row <= Math.min(at(maxZ + margin), size - 1); row++) {
+        for (let col = Math.max(Math.ceil(at(minX - margin)), 0); col <= Math.min(at(maxX + margin), size - 1); col++) {
+          const [x, z] = [col * spacing - halfExtent, row * spacing - halfExtent];
+          const away = Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ));
+          const share = margin > 0 ? Math.max(1 - away / margin, 0) : Number(away === 0);
+          const key = row * size + col;
+          samples[key]! += ((level - minHeight) / heightScale - samples[key]!) * share;
+        }
+      }
     }
     return new HeightField({ samples, size, spacing, minHeight, heightScale });
   }

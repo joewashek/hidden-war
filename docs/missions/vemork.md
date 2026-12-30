@@ -222,7 +222,8 @@ search summary), https://images.nationalarchives.gov.uk/asset/1240 and /1241. [F
 [F6] bridge, marked 29-8-11, from Alamy. [F7] PBS NOVA, page not recorded.
 
 ### Site plan
-`node tools/build-vemork-plan.mjs` draws `vemork-plan-site.svg` and `vemork-plan-yard.svg`. Change positions in that script.
+`node tools/build-vemork-plan.mjs` draws `vemork-plan-site.svg` and `vemork-plan-yard.svg`. Every
+position is in `src/game/missions/vemork-places.json`, which the plans and the game share.
 
 - **Measured on the ground:** the railway outside the yard, the pipes.
 - **Worked out** from pictures, sketch and ground, probably right within 10-20 m: both main buildings, the gas buildings, the bridge
@@ -232,6 +233,11 @@ search summary), https://images.nationalarchives.gov.uk/asset/1240 and /1241. [F
   puts it about 30 ft below the other.
 - **Made up:** the exact crossing and climb. Of the straight lines tried up to the railway east of the bridge, this is the least steep:
   about 210 m long, 120 m up, at most about 43°. It meets the railway some 370 m before the final halt.
+- **Made up:** the start and the way down to the river, the five houses' exact places, all wagons and crates to hide behind, which way
+  the row of cells stood, and the shape of the tunnel, which slopes down from the yard into the cell room.
+- **Made up in the grey-box mission:** every guard's post and round. Five men are placed: two on the bridge, as documented, and three
+  in the yard. The other ten or so are not there. The few lit lamps are made up too; the heights of the buildings are judged from photos.
+- **Simplified in the grey-box mission:** the player lays one charge, where the real team laid one on each of the 18 cells.
 
 ## How much water was in the river
 

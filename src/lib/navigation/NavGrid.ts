@@ -6,8 +6,12 @@ export interface NavPoint {
 }
 
 export interface NavGridOptions {
-  /** The grid covers x and z from -halfExtent to +halfExtent. */
+  /** The grid covers this far from its centre along x and z. */
   halfExtent: number;
+  /** Default: x = 0, z = 0. */
+  center?: NavPoint;
+  /** Places nobody can walk, besides the obstacles, such as a cliff. */
+  closedAt?: (x: number, z: number) => boolean;
   /** Metres to keep clear of obstacles. */
   clearance?: number;
   /** Metres per grid cell. */
@@ -24,20 +28,35 @@ export class NavGrid {
   private readonly side: number;
   private readonly cell: number;
   private readonly halfExtent: number;
+  private readonly center: NavPoint;
   private readonly closed: Uint8Array;
+  /** Which part of the grid a cell belongs to. Nobody can walk from one part to another. */
+  private readonly part: Int32Array;
 
-  constructor(obstacles: readonly BoxObstacle[], { halfExtent, clearance = 0.45, cell = 0.5 }: NavGridOptions) {
+  constructor(obstacles: readonly BoxObstacle[], { halfExtent, center = { x: 0, z: 0 }, clearance = 0.45, cell = 0.5, closedAt }: NavGridOptions) {
     this.cell = cell;
     this.halfExtent = halfExtent;
+    this.center = center;
     this.side = Math.floor((2 * halfExtent) / cell) + 1;
     this.closed = new Uint8Array(this.side * this.side);
-    for (let i = 0; i < this.closed.length; i++) {
-      const { x, z } = this.point(i);
-      const near = obstacles.some((box) => Math.hypot(
-        Math.max(box.minX - x, 0, x - box.maxX), Math.max(box.minZ - z, 0, z - box.maxZ),
-      ) < clearance);
-      if (near) this.closed[i] = 1;
+    const [left, back] = [center.x - halfExtent, center.z - halfExtent];
+    for (const { minX, maxX, minZ, maxZ } of obstacles) {
+      const [fromCol, toCol] = [Math.max(Math.ceil((minX - clearance - left) / cell), 0), Math.min((maxX + clearance - left) / cell, this.side - 1)];
+      const [fromRow, toRow] = [Math.max(Math.ceil((minZ - clearance - back) / cell), 0), Math.min((maxZ + clearance - back) / cell, this.side - 1)];
+      for (let row = fromRow; row <= toRow; row++) {
+        for (let col = fromCol; col <= toCol; col++) {
+          const [x, z] = [left + col * cell, back + row * cell];
+          if (Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ)) < clearance) this.closed[row * this.side + col] = 1;
+        }
+      }
     }
+    if (closedAt) {
+      for (let i = 0; i < this.closed.length; i++) {
+        const { x, z } = this.point(i);
+        if (!this.closed[i] && closedAt(x, z)) this.closed[i] = 1;
+      }
+    }
+    this.part = this.findParts();
   }
 
   /**
@@ -45,9 +64,12 @@ export class NavGrid {
    * ends at the reachable spot closest to it.
    */
   findPath(from: NavPoint, to: NavPoint): NavPoint[] {
-    const start = this.nearestOpen(from);
-    const goal = this.index(to);
+    const start = this.nearest(from, (i) => !this.closed[i]);
     if (start < 0) return [];
+    // Where he can't get to, he goes as near as he can. Knowing that beforehand saves searching the whole grid.
+    const wanted = this.index(to);
+    const reachable = this.part[wanted] === this.part[start];
+    const goal = reachable ? wanted : this.nearest(to, (i) => this.part[i] === this.part[start]);
     const { side, closed } = this;
     const cost = new Float32Array(closed.length).fill(Infinity);
     const previous = new Int32Array(closed.length).fill(-1);
@@ -112,7 +134,7 @@ export class NavGrid {
     const cells: number[] = [];
     for (let i = closest; i >= 0; i = previous[i]!) cells.unshift(i);
     const points = cells.map((i) => this.point(i));
-    if (closest === goal) points[points.length - 1] = { x: to.x, z: to.z };
+    if (reachable && closest === goal) points[points.length - 1] = { x: to.x, z: to.z };
     return this.straighten(points);
   }
 
@@ -138,13 +160,35 @@ export class NavGrid {
     return result.length > 0 ? result : points;
   }
 
-  private nearestOpen(point: NavPoint): number {
+  private findParts(): Int32Array {
+    const { side, closed } = this;
+    const part = new Int32Array(closed.length).fill(-1);
+    const queue: number[] = [];
+    for (let first = 0, count = 0; first < closed.length; first++) {
+      if (closed[first] || part[first] !== -1) continue;
+      part[first] = count;
+      queue.push(first);
+      while (queue.length > 0) {
+        const i = queue.pop()!;
+        const col = i % side;
+        for (const next of [col > 0 ? i - 1 : -1, col < side - 1 ? i + 1 : -1, i - side, i + side]) {
+          if (next < 0 || next >= closed.length || closed[next] || part[next] !== -1) continue;
+          part[next] = count;
+          queue.push(next);
+        }
+      }
+      count++;
+    }
+    return part;
+  }
+
+  private nearest(point: NavPoint, fits: (index: number) => boolean): number {
     const index = this.index(point);
-    if (!this.closed[index]) return index;
+    if (fits(index)) return index;
     let best = -1;
     let bestDistance = Infinity;
     for (let i = 0; i < this.closed.length; i++) {
-      if (this.closed[i]) continue;
+      if (!fits(i)) continue;
       const { x, z } = this.point(i);
       const distance = Math.hypot(x - point.x, z - point.z);
       if (distance < bestDistance) [best, bestDistance] = [i, distance];
@@ -155,13 +199,13 @@ export class NavGrid {
   private index({ x, z }: NavPoint): number {
     const toCell = (value: number) =>
       Math.min(Math.max(Math.round((value + this.halfExtent) / this.cell), 0), this.side - 1);
-    return toCell(z) * this.side + toCell(x);
+    return toCell(z - this.center.z) * this.side + toCell(x - this.center.x);
   }
 
   private point(index: number): NavPoint {
     return {
-      x: (index % this.side) * this.cell - this.halfExtent,
-      z: Math.floor(index / this.side) * this.cell - this.halfExtent,
+      x: this.center.x + (index % this.side) * this.cell - this.halfExtent,
+      z: this.center.z + Math.floor(index / this.side) * this.cell - this.halfExtent,
     };
   }
 }

@@ -24,3 +24,18 @@ test('gets as close as it can to a place inside an obstacle', () => {
   expect(end.x).toBeGreaterThan(-2.1);
   expect(end.x).toBeLessThan(-1);
 });
+
+test('works away from the middle of the world, and keeps off places marked as closed', () => {
+  const away = new NavGrid([], { halfExtent: 10, center: { x: 100, z: -50 }, closedAt: (x, z) => x > 99 && x < 101 && z < -45 });
+  const path = away.findPath({ x: 95, z: -52 }, { x: 105, z: -52 });
+  expect(path.at(-1)).toEqual({ x: 105, z: -52 });
+  expect(Math.max(...path.map(({ z }) => z))).toBeGreaterThanOrEqual(-45);
+});
+
+test('goes to the near side of a fence that nobody can pass', () => {
+  const fenced = new NavGrid([{ minX: -20, maxX: 20, minZ: -0.1, maxZ: 0.1 }], { halfExtent: 10 });
+  const end = fenced.findPath({ x: -5, z: 6 }, { x: 5, z: -4 }).at(-1)!;
+  expect(end.x).toBeCloseTo(5);
+  expect(end.z).toBeCloseTo(1, 0);
+  expect(end.z).toBeGreaterThan(0.4);
+});

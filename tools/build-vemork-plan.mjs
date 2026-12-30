@@ -1,6 +1,6 @@
 // Draws the site plan of Vemork over the real ground. Run with: node tools/build-vemork-plan.mjs
 // Writes docs/missions/vemork-plan-site.svg (the whole mission) and vemork-plan-yard.svg (the plant).
-// Where things come from is in docs/missions/vemork.md, "Site plan". Positions are x (east) and z (south) in metres.
+// Positions are in src/game/missions/vemork-places.json, which the game uses too. Where they come from is in docs/missions/vemork.md, "Site plan". They are x (east) and z (south) in metres.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const folder = 'public/assets/terrain';
@@ -16,39 +16,13 @@ const railway = read('vemork-railway').points.map(([x, z]) => [x, z]);
 
 // How sure we are of the PLACE of each thing.
 const SURE = { ground: '#1565c0', inferred: '#c77700', invented: '#c62828' };
-const box = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-
-/** area: a filled outline. line: a path. spot: a point. `yard` ones are only named on the plan of the plant. */
+/**
+ * Shared with the game. area: a filled outline. line: a path. spot: a point. `yard` ones are only on the plan of the plant.
+ * `label` is where the name goes.
+ */
 const THINGS = [
   { name: 'Railway', sure: 'ground', line: railway, label: [330, -62] },
-  { name: 'Pipes', sure: 'ground', area: box(-50, 24, -15, 200), label: [-47, 60] },
-  { name: 'Bridge', sure: 'inferred', line: [[225, -286], [225, -188]], wide: 4, label: [231, -240] },
-  { name: 'Road from the bridge', sure: 'inferred', line: [[225, -189], [300, -180], [340, -166], [380, -165], [340, -152], [300, -148], [250, -118], [205, -98]], label: [300, -132] },
-  { name: 'Power station', sure: 'inferred', area: box(-60, -18, 52, 14), label: [-30, 0] },
-  { name: 'Annex with the railway door', sure: 'inferred', area: box(52, -4, 64, 12), yard: true, label: [66, 10] },
-  { name: 'Railway in the yard', sure: 'inferred', line: [railway[0], [120, 3], [64, 4]], yard: true, label: [82, 1] },
-  { name: 'Hydrogen factory', sure: 'inferred', area: box(-50, -64, 49, -36), label: [-38, -44] },
-  { name: 'Tower', sure: 'inferred', area: box(41, -44, 49, -36), yard: true },
-  { name: 'Tower', sure: 'inferred', area: box(-50, -44, -42, -36), yard: true },
-  { name: 'Cell room (lowest floor)', sure: 'inferred', area: box(27, -64, 49, -50), yard: true, label: [-8, -54] },
-  { name: 'Gas cleaning', sure: 'inferred', area: box(56, -62, 72, -50), yard: true, label: [56, -46] },
-  { name: 'Gas tanks', sure: 'inferred', area: box(60, -78, 76, -64), yard: true, label: [60, -80] },
-  { name: 'Road past the factory', sure: 'inferred', line: [[150, -28], [100, -28], [60, -29], [40, -28]], yard: true, label: [82, -31] },
-  { name: 'Final halt', sure: 'inferred', spot: [475, -174], label: [482, -160] },
-  { name: 'Crossing and climb', sure: 'invented', line: [[606, -438], [807, -373]], dash: true, label: [640, -395] },
-  { name: 'Fence', sure: 'invented', line: [[112, -120], [140, -60], [158, -30], [170, -8], [168, 30], [60, 50], [0, 45]], dash: true, label: [172, 24] },
-  { name: 'Railway gate', sure: 'invented', spot: [170, -8], label: [174, -12] },
-  { name: 'Lower gate', sure: 'invented', spot: [158, -30], label: [162, -31] },
-  { name: 'Guardhouse', sure: 'invented', area: box(10, -31, 20, -24), yard: true, label: [-8, -21] },
-  { name: 'Bridge guards', sure: 'invented', spot: [225, -183], label: [140, -170] },
-  { name: 'Tunnel opening', sure: 'invented', spot: [30, -36], yard: true, label: [16, -33] },
-  { name: 'Window', sure: 'invented', spot: [34, -64], yard: true, label: [26, -66] },
-  { name: 'Basement door', sure: 'invented', spot: [49, -54], yard: true, label: [51, -40.5] },
-  { name: 'Floodlight', sure: 'invented', spot: [56, -33], yard: true, label: [58, -34] },
-  { name: 'Floodlight', sure: 'invented', spot: [-52, -30], yard: true, label: [-72, -26] },
-  { name: 'Floodlight', sure: 'invented', spot: [120, 14], yard: true, label: [108, 20] },
-  { name: 'Machine gun', sure: 'invented', spot: [92, -14], yard: true, label: [94, -16] },
-  { name: 'Mines', sure: 'invented', area: [[70, 62], [170, 45], [190, 90], [80, 110]], label: [105, 85] },
+  ...JSON.parse(readFileSync('src/game/missions/vemork-places.json', 'utf8')),
 ];
 
 /** Lines of equal height, as one path. */
@@ -91,11 +65,11 @@ function draw(name, title, view, { step, cell, text, grid, yard }) {
     out.push(`<text x="${at[0]}" y="${at[1]}" fill="${SURE[sure]}" stroke="#fff" stroke-width="${text / 5}" paint-order="stroke" font-weight="bold">${label}</text>`);
   }
   const key = [['#111', `${title}. North is up. Height lines every ${step} m`], [SURE.ground, 'Blue: measured on the ground'],
-    [SURE.inferred, 'Orange: worked out from photos, the sketch and the ground'], [SURE.invented, 'Red: it was there, but its place is made up']];
+    [SURE.inferred, 'Orange: worked out from photos, the sketch and the ground'], [SURE.invented, 'Red: its place is made up']];
   out.push(`<rect x="${x0 + text * 3}" y="${z0 + text * 0.4}" width="${text * 33}" height="${text * 6}" fill="#fff" stroke="#999" stroke-width="${text / 16}"/>`);
   key.forEach(([colour, words], i) => out.push(`<text x="${x0 + text * 3.6}" y="${z0 + text * (1.7 + i * 1.35)}" fill="${colour}">${words}</text>`));
   writeFileSync(`docs/missions/${name}.svg`, out.join('\n') + '\n</svg>\n');
 }
 
-draw('vemork-plan-site', 'Vemork, February 1943', [-160, -500, 880, 180], { step: 10, cell: 5, text: 14, grid: 100, yard: false });
+draw('vemork-plan-site', 'Vemork, February 1943', [-160, -600, 880, 180], { step: 10, cell: 5, text: 14, grid: 100, yard: false });
 draw('vemork-plan-yard', 'The plant, February 1943', [-90, -130, 190, 70], { step: 2, cell: 2, text: 4.2, grid: 20, yard: true });

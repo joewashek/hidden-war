@@ -41,6 +41,7 @@ References: *Medal of Honor: Allied Assault*, *Hidden & Dangerous 2*.
 ## Structure
 - `src/game/`: the game itself: player, guards, missions, menus. So far the guard
   (`Guard.ts`), the rules of a raid (`Raid.ts`, `Alarm.ts`) and all below; the rest still lives in test scenes.
+  `missions/` holds each mission's places, guards and buildings; `places/valley.ts` the valley at Vemork with its woods and river.
 - `src/lib/`: reusable pieces that know nothing about this game. Must not import
   from `src/game/`, `src/playground/` or `src/scenes/`.
 - `src/scenes/`: test scenes for building and tuning one thing at a time. Each file
